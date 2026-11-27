@@ -1,0 +1,765 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% set orbmap = {'STRONG BUY':'dgreen','BUY':'green','HOLD':'orange',
+                 'SELL':'red','STRONG SELL':'dred'} %}
+
+{% block title %}Signals &amp; Chart — Premium Market Dashboard{% endblock %}
+
+{% block content %}
+<h2 class="page-title">Signals &amp; Chart</h2>
+<p class="page-sub">Chart any ticker in any asset class — it does not have to be
+  on your watch list. Bars are colored by WTA trend and confirmed by free
+  indicators below.</p>
+
+<div class="pills">
+  <a class="pill {{ 'on' if selected == 'all' }}"
+     href="{{ url_for('screener', symbol=symbol) }}">All tracked</a>
+  {% for f in filters %}
+  <a class="pill {{ 'on' if selected == f.key }}"
+     href="{{ url_for('screener', cls=f.key) }}"
+     title="{{ f.count }} tracked {{ f.label|lower }} symbol{{ 's' if f.count != 1 }}">
+    {{ f.label }}{% if f.count %} <b>{{ f.count }}</b>{% endif %}</a>
+  {% endfor %}
+</div>
+
+{% if no_signal_note %}
+<div class="banner">&#9888; {{ no_signal_note }}</div>
+{% endif %}
+
+{% if basket %}
+<div class="pills" style="margin-bottom:12px">
+  <span class="muted" style="align-self:center; margin-right:4px">Quick switch:</span>
+  {% for b in basket %}
+  <a class="pill sym {{ 'on' if b.symbol == symbol }}"
+     href="{{ url_for('screener', symbol=b.symbol, cls=selected) }}"
+     title="{{ b.name }}">{{ b.symbol }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="toolbar">
+  <form method="get" action="{{ url_for('screener') }}">
+    <input type="text" name="symbol" class="sym-input" list="symbolOptions"
+           placeholder="{{ symbol_example or 'Chart any symbol…' }}"
+           style="width:190px" pattern="{{ symbol_pattern }}"
+           title="{% if selected == 'all' %}Any symbol Yahoo Finance or Coinbase knows — it does not have to be on your watch list.{% else %}{{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}: {{ symbol_hint }}. Any other symbol charts too.{% endif %}">
+    <datalist id="symbolOptions">
+      {% for s in suggestions %}
+      <option value="{{ s.symbol }}"{% if s.name %} label="{{ s.name }}"{% endif %}></option>
+      {% endfor %}
+    </datalist>
+    <button type="submit">Chart</button>
+  </form>
+  {% if symbols %}
+  <form method="get" action="{{ url_for('screener') }}">
+    <input type="hidden" name="cls" value="{{ selected }}">
+    <select name="symbol" onchange="this.form.submit()" style="min-width:200px"
+            title="Tracked symbols{{ ' in ' + (filters|selectattr('key','equalto',selected)|map(attribute='label')|first) if selected != 'all' }}">
+      {% for s in symbols %}
+        <option value="{{ s }}" {{ 'selected' if s == symbol }}>{{ s }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button type="submit">Show</button></noscript>
+  </form>
+  {% endif %}
+  {% if symbol %}
+    {% if on_watchlist %}
+      <span class="src rt" title="{{ symbol }} is already on your watch list">
+        &#10003; ON WATCH LIST</span>
+    {% else %}
+      <form method="post" action="{{ url_for('screener_add') }}">
+        <input type="hidden" name="symbol" value="{{ symbol }}">
+        <button type="submit">&#10133; Add {{ symbol }} to Watch List</button>
+      </form>
+    {% endif %}
+  {% endif %}
+  <div class="spacer"></div>
+  <div id="tfBtns" class="btngroup">
+    {% for tf in timeframes %}
+    <button class="secondary {{ 'on' if timeframe == tf.key }}"
+            data-tf="{{ tf.key }}"
+            title="{{ tf.label }} bars{{ ' — intraday, capped at ' ~ tf.period ~ ' of history by Yahoo' if tf.key != '1d' }}">{{ tf.label }}</button>
+    {% endfor %}
+  </div>
+  <div id="typeBtns" class="btngroup">
+    {% for c in chart_types %}
+    <button class="secondary {{ 'on' if chart_type == c.key }}"
+            data-type="{{ c.key }}" title="{{ c.blurb }}">{{ c.label }}</button>
+    {% endfor %}
+  </div>
+  <div id="rangeBtns" class="btngroup">
+    <button class="secondary" data-idx="0">3M</button>
+    <button class="secondary" data-idx="1">6M</button>
+    <button class="secondary" data-idx="2">1Y</button>
+    <button class="secondary" data-idx="3">2Y</button>
+  </div>
+</div>
+
+{% if symbol %}
+<div class="summary" id="statHead">
+  <div class="chip"><b style="font-size:18px">{{ symbol }}</b>
+    <span class="muted">{{ name or '' }}</span>
+    {% if symbol_class_label %}
+    <a class="cls" href="{{ url_for('screener', cls=symbol_class) }}"
+       style="text-decoration:none">{{ symbol_class_label }}</a>
+    {% endif %}</div>
+  {% if state and state['signal'] %}
+  <div class="chip"><span class="orb {{ orbmap.get(state['signal'], 'gray') }}"></span>
+    <div><small>SIGNAL</small><b>{{ state['signal'].title() }}</b></div></div>
+  <div class="chip"><div><small>LAST</small>
+    <b>{{ '%.2f' % state['price'] }}</b></div></div>
+  <div class="chip"><div><small>SIGNAL SINCE</small>
+    <b>{{ state['signal_since'] }}</b></div></div>
+  <div class="chip"><div><small>% SINCE SIGNAL</small>
+    <b class="{{ 'pos' if state['change_pct'] >= 0 else 'neg' }}">
+      {{ '%+.2f%%' % state['change_pct'] }}</b></div></div>
+  <div class="chip">{{ m.source_badge(state['price_source'], state['quote_time']) }}</div>
+  {% else %}
+  <!-- Symbol isn't tracked yet: these are filled from the chart response. -->
+  <div class="chip" id="liveSignal" style="display:none">
+    <span class="orb gray"></span><div><small>SIGNAL</small><b>—</b></div></div>
+  <div class="chip" id="liveLast" style="display:none">
+    <div><small>LAST</small><b>—</b></div></div>
+  <div class="chip" id="liveSince" style="display:none">
+    <div><small>SIGNAL SINCE</small><b>—</b></div></div>
+  <div class="chip"><span class="src delayed">DELAYED</span></div>
+  {% endif %}
+
+  <!-- Signal gauge: five-zone dial with a needle, Strong Sell -> Strong Buy.
+       Sits right of the stat chips, its left edge aligned under the Candles
+       button (alignGauge() below measures the offset); the needle is seeded
+       from the stored signal and re-pointed by the live chart response. -->
+  <div class="chip" id="gaugeChip" style="margin-left:auto; padding:4px 12px 0">
+    <svg id="signalGauge" viewBox="-14 -7 228 121" width="196" height="104"
+         role="img" aria-label="Current WTA signal gauge">
+      <!-- five 36° zones, drawn as stroked arcs -->
+      <g fill="none" stroke-width="16">
+        <path id="gz0" d="" />
+        <path id="gz1" d="" />
+        <path id="gz2" d="" />
+        <path id="gz3" d="" />
+        <path id="gz4" d="" />
+      </g>
+      <!-- zone labels -->
+      <text id="gl0" class="glabel" text-anchor="middle">S.SELL</text>
+      <text id="gl1" class="glabel" text-anchor="middle">SELL</text>
+      <text id="gl2" class="glabel" text-anchor="middle">HOLD</text>
+      <text id="gl3" class="glabel" text-anchor="middle">BUY</text>
+      <text id="gl4" class="glabel" text-anchor="middle">S.BUY</text>
+      <!-- needle -->
+      <g id="gneedle" style="transform-origin:100px 96px; transition:transform .8s cubic-bezier(.34,1.3,.64,1)">
+        <polygon points="100,26 96.5,96 103.5,96" />
+        <circle cx="100" cy="96" r="7" />
+      </g>
+      <circle cx="100" cy="96" r="3" id="ghub" />
+      <text id="gtext" x="100" y="111" text-anchor="middle"
+            style="font-size:11px; font-weight:700"></text>
+    </svg>
+  </div>
+</div>
+
+<!-- Track record + earnings. Both are optional features, so this stays empty
+     and unrendered unless the API sends the data. -->
+<div id="recordStrip" style="display:none"></div>
+<style>
+#recordStrip { margin: 8px 0 2px; display: flex; flex-wrap: wrap;
+               gap: 8px; align-items: stretch; }
+#recordStrip .rc { border: 1px solid var(--line); border-radius: 8px;
+                   padding: 6px 11px; background: var(--card-2, transparent); }
+#recordStrip .rc small { display: block; font-size: 9.5px; letter-spacing: .7px;
+                         color: var(--text-soft); font-weight: 700; }
+#recordStrip .rc b { font-size: 14px; }
+#recordStrip .rc .sub { font-size: 10.5px; color: var(--text-soft); }
+/* Bounded, or it absorbs the whole row and the bar loses its scale. */
+#recordStrip .rc.wide { flex: 0 1 330px; min-width: 240px; }
+/* An explicit track: --line is transparent in some themes, which left the
+   fill reading as a plain green bar with nothing to measure it against. */
+#recordStrip .bar { height: 6px; border-radius: 4px;
+                    background: rgba(128,128,128,.25);
+                    overflow: hidden; margin-top: 6px; position: relative; }
+#recordStrip .bar i { display: block; height: 100%; background: var(--green); }
+#recordStrip .bar u { position: absolute; top: -3px; width: 2px; height: 12px;
+                      background: var(--text); }
+</style>
+<style>
+  #signalGauge .glabel { font-size: 7.5px; font-weight: 700; letter-spacing: .3px;
+                         fill: var(--text-soft); }
+  #gneedle polygon, #gneedle circle { fill: var(--text); }
+  #ghub { fill: var(--sheet-bg); }
+  #gtext { fill: var(--text); font-family: var(--font); }
+  @media (prefers-reduced-motion: reduce) { #gneedle { transition: none; } }
+</style>
+
+<div style="position:relative; border:1px solid var(--grid);
+            border-radius:var(--radius); overflow:hidden">
+  <canvas id="chart" style="width:100%; height:460px; display:block"></canvas>
+  <div id="tip" style="position:absolute; pointer-events:none; display:none;
+       background:var(--sheet-bg); border:1px solid var(--tab-border);
+       border-radius:var(--radius); padding:7px 10px; font-size:11px;
+       box-shadow:var(--shadow); white-space:nowrap; z-index:5"></div>
+  <div id="loading" style="position:absolute; inset:0; display:flex;
+       align-items:center; justify-content:center; color:var(--text-soft)">
+    Loading chart…</div>
+</div>
+
+<div class="grid g2" style="margin-top:12px">
+  <div class="card">
+    <h3>Signal Confirmation <span class="grow"></span>
+      <span class="muted" id="confVerdict">loading…</span></h3>
+    <div style="display:flex; align-items:center; gap:14px; margin-bottom:10px">
+      <div class="stat"><span class="k">Confidence</span>
+        <span class="v" id="confScore">—</span>
+        <span class="s" id="confBreak">free indicators vs the WTA signal</span></div>
+      <div style="flex:1">
+        <div class="meter" id="confMeter" style="height:9px">
+          <i style="width:0%; background:var(--green)"></i>
+          <i style="width:0%; background:var(--red)"></i>
+        </div>
+        <div class="muted" style="margin-top:5px">Green = bullish indicator weight</div>
+      </div>
+    </div>
+    <div id="checkList"><div class="skel" style="height:120px"></div></div>
+  </div>
+
+  <div class="card">
+    <h3>Free Indicators <span class="grow"></span>
+      <span class="muted">daily bars · computed locally</span></h3>
+    <div id="indList"><div class="skel" style="height:150px"></div></div>
+  </div>
+</div>
+
+<div class="muted legend" style="margin-top:12px; display:flex; gap:16px; flex-wrap:wrap">
+  <span>Bars are colored by WTA trend:
+    <span class="orbcell"><span class="orb dgreen"></span>Strong Buy</span>
+    <span class="orbcell"><span class="orb green"></span>Buy</span>
+    <span class="orbcell"><span class="orb orange"></span>Hold</span>
+    <span class="orbcell"><span class="orb red"></span>Sell</span>
+    <span class="orbcell"><span class="orb dred"></span>Strong Sell</span>
+  </span>
+  <span>▲ / ▼ mark the bar where the signal changed.</span>
+</div>
+{% else %}
+  <div class="empty">Type any ticker above to chart it — you can add it to the
+    watch list from here once you like what you see.</div>
+{% endif %}
+
+<script>
+document.body.dataset.noReload = "1";  // don't yank the chart out from under you
+
+const SYMBOL = {{ (symbol or '')|tojson }};
+let bars = [], view = [];
+let chartType = {{ chart_type|tojson }};
+let timeframe = {{ timeframe|tojson }};
+let rangeIdx  = 2;                        // default to the third range button
+
+// Range buttons mean different spans at different timeframes, so both the
+// labels and the bar counts come from the active timeframe.
+const RANGES = {
+  '5m':  [[78,'1D'], [390,'5D'], [1170,'15D'], [4680,'Max']],
+  '15m': [[26,'1D'], [130,'5D'], [390,'15D'],  [1560,'Max']],
+  '30m': [[13,'1D'], [65,'5D'],  [195,'15D'],  [780,'Max']],
+  '1h':  [[7,'1D'],  [35,'1W'],  [150,'1M'],   [700,'Max']],
+  '4h':  [[6,'2D'],  [30,'1W'],  [120,'1M'],   [400,'Max']],
+  '1d':  [[60,'3M'], [130,'6M'], [260,'1Y'],   [500,'2Y']],
+};
+const ranges = () => RANGES[timeframe] || RANGES['1d'];
+
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+const SIGNAL_COLORS = () => ({
+  "STRONG BUY":  css('--green-dark'),
+  "BUY":         css('--green'),
+  "HOLD":        css('--orange'),
+  "SELL":        css('--red'),
+  "STRONG SELL": css('--red-dark'),
+});
+
+const canvas = document.getElementById('chart');
+const tip = document.getElementById('tip');
+const ctx = canvas && canvas.getContext('2d');
+
+function layout() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w, h, padL: 8, padR: 62, padT: 14, padB: 26 };
+}
+
+function draw() {
+  if (!ctx || !view.length) return;
+  if (!canvas.clientWidth) return;   // not laid out yet; ResizeObserver re-fires
+  const { w, h, padL, padR, padT, padB } = layout();
+  const colors = SIGNAL_COLORS();
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+
+  let hi = -Infinity, lo = Infinity;
+  for (const b of view) { hi = Math.max(hi, b.high); lo = Math.min(lo, b.low); }
+  const pad = (hi - lo) * 0.06 || 1;
+  hi += pad; lo -= pad;
+
+  const x = i => padL + (i + 0.5) * (plotW / view.length);
+  const y = p => padT + (hi - p) / (hi - lo) * plotH;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // grid + price axis
+  ctx.strokeStyle = css('--grid'); ctx.fillStyle = css('--text-soft');
+  ctx.lineWidth = 1; ctx.font = '10px ' + css('--font'); ctx.textBaseline = 'middle';
+  for (let g = 0; g <= 5; g++) {
+    const p = lo + (hi - lo) * g / 5, py = Math.round(y(p)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + plotW, py); ctx.stroke();
+    ctx.fillText(p.toFixed(2), padL + plotW + 6, py);
+  }
+
+  // date axis
+  ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  const step = Math.max(1, Math.floor(view.length / 8));
+  for (let i = 0; i < view.length; i += step) {
+    // "2026-08-25 14:30" -> "08-25 14:30" intraday, "26-08-25" daily
+    const d = view[i].date;
+    ctx.fillText(d.length > 10 ? d.slice(5) : d.slice(2), x(i), padT + plotH + 7);
+  }
+  ctx.textAlign = 'start';
+
+  // ---- price series, colored by WTA signal ----
+  const uncolored = css('--text-soft');
+  const colFor = b => colors[b.signal] || uncolored;
+  const cw = Math.max(1, Math.min(11, plotW / view.length * 0.68));
+
+  if (chartType === 'line') {
+    // One segment per bar so the WTA color still travels along the line.
+    ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+    for (let i = 1; i < view.length; i++) {
+      ctx.strokeStyle = colFor(view[i]);
+      ctx.beginPath();
+      ctx.moveTo(x(i - 1), y(view[i - 1].close));
+      ctx.lineTo(x(i), y(view[i].close));
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+  } else if (chartType === 'bar') {
+    // OHLC bars: high-low stem, open tick left, close tick right. The ticks
+    // stay visible however small the body is, which is why this style suits
+    // forex — its daily open and close sit almost on top of each other.
+    const tick = Math.max(2, cw / 2);
+    ctx.lineWidth = Math.max(1, Math.min(2, cw / 3));
+    view.forEach((b, i) => {
+      ctx.strokeStyle = colFor(b);
+      const cx = Math.round(x(i)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, y(b.high)); ctx.lineTo(cx, y(b.low));
+      ctx.moveTo(cx - tick, y(b.open)); ctx.lineTo(cx, y(b.open));
+      ctx.moveTo(cx, y(b.close)); ctx.lineTo(cx + tick, y(b.close));
+      ctx.stroke();
+    });
+    ctx.lineWidth = 1;
+  } else {
+    view.forEach((b, i) => {
+      const col = colFor(b);
+      ctx.strokeStyle = col; ctx.fillStyle = col;
+      const cx = Math.round(x(i)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(cx, y(b.high)); ctx.lineTo(cx, y(b.low)); ctx.stroke();
+      const top = y(Math.max(b.open, b.close));
+      // A near-zero body is a real doji, not a glitch — keep it visible as a
+      // thin line rather than letting it vanish into the wick.
+      const bh = Math.max(1.5, Math.abs(y(b.open) - y(b.close)));
+      ctx.fillRect(cx - cw / 2, top, cw, bh);
+    });
+  }
+
+  // ---- signal-change markers, drawn for every chart type ----
+  view.forEach((b, i) => {
+    if (!b.changed || !b.signal) return;
+    ctx.fillStyle = colFor(b);
+    const cx = Math.round(x(i)) + 0.5;
+    const up = b.signal.includes('BUY');
+    const my = up ? y(b.low) + 13 : y(b.high) - 13;
+    ctx.beginPath();
+    if (up) { ctx.moveTo(cx, my - 8); ctx.lineTo(cx - 5, my); ctx.lineTo(cx + 5, my); }
+    else    { ctx.moveTo(cx, my + 8); ctx.lineTo(cx - 5, my); ctx.lineTo(cx + 5, my); }
+    ctx.closePath(); ctx.fill();
+  });
+}
+
+function showTip(evt) {
+  if (!view.length) return;
+  const r = canvas.getBoundingClientRect();
+  const { padL, padR } = { padL: 8, padR: 62 };
+  const plotW = canvas.clientWidth - padL - padR;
+  const i = Math.floor((evt.clientX - r.left - padL) / (plotW / view.length));
+  const b = view[Math.max(0, Math.min(view.length - 1, i))];
+  if (!b) return;
+  tip.innerHTML = `<b>${b.date}</b><br>O ${b.open.toFixed(2)} H ${b.high.toFixed(2)}<br>`
+    + `L ${b.low.toFixed(2)} C <b>${b.close.toFixed(2)}</b>`
+    + (b.signal
+        ? `<br><span style="color:${SIGNAL_COLORS()[b.signal]}">● ${b.signal}</span>`
+        : '');
+  tip.style.display = 'block';
+  tip.style.left = Math.min(evt.clientX - r.left + 14, canvas.clientWidth - 130) + 'px';
+  tip.style.top = Math.min(evt.clientY - r.top + 10, canvas.clientHeight - 80) + 'px';
+}
+
+// Turns the signal from an opinion into a claim with evidence attached:
+// how this symbol's past signals of the same type actually resolved, and
+// where the open one sits inside that distribution.
+function renderRecord(d) {
+  const strip = document.getElementById('recordStrip');
+  const tr = d.track_record, earn = d.earnings;
+  if (!tr && !earn) { strip.style.display = 'none'; strip.innerHTML = ''; return; }
+
+  const cards = [];
+  const pct = v => (v === null || v === undefined) ? '—' : v.toFixed(0) + '%';
+  const sgn = v => (v === null || v === undefined) ? '—'
+                 : (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+
+  if (earn) {
+    cards.push(`<div class="rc" title="Reports ${earn.date}. The signal is
+      computed on price history and knows nothing about the event.">
+      <small>EARNINGS</small>
+      <b class="${earn.near ? 'orange-txt' : ''}">${earn.label}</b>
+      <span class="sub">${earn.date}</span></div>`);
+  }
+
+  if (tr && tr.intraday) {
+    cards.push(`<div class="rc wide"><small>TRACK RECORD</small>
+      <b>Daily bars only</b>
+      <span class="sub">Past signals are scored on the daily timeframe &mdash;
+        the one the watch list, alerts and screeners use. Switch to
+        <b>D</b> to see this symbol's record.</span></div>`);
+  }
+
+  const rec = tr && tr.record, cur = tr && tr.current;
+  if (rec && cur) {
+    const reliable = tr.reliable;
+    cards.push(`<div class="rc"><small>PRIOR ${cur.signal} SIGNALS</small>
+      <b>${rec.n}</b> <span class="sub">since ${tr.span.from}</span></div>`);
+    cards.push(`<div class="rc"><small>PROFITABLE</small>
+      <b class="${rec.win_rate >= 50 ? 'pos' : 'neg'}">${pct(rec.win_rate)}</b>
+      <span class="sub">${Math.round(rec.n * rec.win_rate / 100)} of ${rec.n}</span></div>`);
+    cards.push(`<div class="rc"><small>AVERAGE RESULT</small>
+      <b class="${rec.avg_return >= 0 ? 'pos' : 'neg'}">${sgn(rec.avg_return)}</b>
+      <span class="sub">over ${rec.avg_bars.toFixed(0)} bars</span></div>`);
+    cards.push(`<div class="rc" title="Average best and worst point reached
+      inside a past episode, measured in the trade's own direction.">
+      <small>TYPICAL SWING</small>
+      <b class="pos">${sgn(rec.avg_mfe)}</b>
+      <span class="sub">best · worst <span class="neg">${sgn(rec.avg_mae)}</span></span></div>`);
+
+    // Where the open episode sits against the closed ones.
+    if (cur.return_pct !== null && cur.return_pct !== undefined) {
+      const p = cur.return_percentile;
+      cards.push(`<div class="rc wide"><small>CURRENT SIGNAL, ${cur.bars} BARS IN</small>
+        <b class="${cur.return_pct >= 0 ? 'pos' : 'neg'}">${sgn(cur.return_pct)}</b>
+        <span class="sub">${p === undefined ? ''
+          : 'better than ' + p.toFixed(0) + '% of past ' + cur.signal + ' signals'}</span>
+        <div class="bar" title="Green is the share of past signals this one is
+             already beating."><i style="width:${p === undefined ? 0 : p}%"></i>
+          <u style="left:calc(${p === undefined ? 0 : p}% - 1px)"></u></div></div>`);
+    }
+
+    if (!reliable) {
+      cards.push(`<div class="rc wide"><small>READ WITH CARE</small>
+        <b>Small sample</b>
+        <span class="sub">Only ${rec.n} closed ${cur.signal} episode${rec.n === 1 ? '' : 's'}
+          in the two years of bars held — not enough to lean on.</span></div>`);
+    }
+  } else if (tr && cur && !rec) {
+    cards.push(`<div class="rc wide"><small>TRACK RECORD</small>
+      <b>No prior ${cur.signal} signals</b>
+      <span class="sub">Nothing comparable in ${tr.episodes_total} closed
+        episodes since ${tr.span.from}.</span></div>`);
+  }
+
+  strip.innerHTML = cards.join('');
+  strip.style.display = cards.length ? 'flex' : 'none';
+}
+
+async function load() {
+  if (!SYMBOL || !ctx) return;
+  const loading = document.getElementById('loading');
+  // Switching timeframe re-enters here, so clear whatever the last run left.
+  document.querySelectorAll('.tf-note').forEach(n => n.remove());
+  loading.textContent = 'Loading chart…';
+  loading.style.display = 'flex';
+
+  let data;
+  try {
+    const res = await fetch(
+      `/api/history/${encodeURIComponent(SYMBOL)}?bars=5000&interval=${timeframe}`);
+    data = await res.json();
+  } catch (e) { data = { error: 'request failed' }; }
+
+  if (data.error) {
+    loading.textContent = 'No chart data: ' + data.error;
+    return;
+  }
+  loading.style.display = 'none';
+  bars = data.bars;
+
+  // Re-point the gauge from the freshly computed signal — this also covers
+  // untracked symbols, which have no stored row to seed it from.
+  setGauge(data.has_signal === false ? null : data.current_signal);
+  renderRecord(data);
+
+  // Short-history instruments (option contracts) chart as plain price bars —
+  // the WTA engine can't warm up on them, and we say so rather than showing a
+  // signal that isn't there.
+  if (data.has_signal === false) {
+    const note = document.createElement('div');
+    note.className = 'banner tf-note';
+    note.style.marginTop = '10px';
+    // The engine prefixes its message with the symbol; we already named it.
+    const why = (data.signal_note || 'not enough price history')
+      .replace(new RegExp('^' + data.symbol + ':\\s*'), '');
+    let extra = '. Bars below are real prices, drawn uncolored.';
+    const u = data.underlying;
+    if (u && u.signal) {
+      // Point at the signal that does exist rather than leaving a dead end.
+      extra = '. The underlying carries <b>' + u.signal + '</b>' +
+        (u.signal_since ? ' since ' + u.signal_since : '') +
+        ' — <a href="/screener?symbol=' + encodeURIComponent(u.symbol) +
+        '">chart ' + u.symbol + '</a>. Bars below are the real prices of ' +
+        'this contract, drawn uncolored.';
+    }
+    note.innerHTML = '&#9888; <b>No WTA signal for ' + data.symbol + '</b> — ' +
+      why + extra;
+    canvas.parentElement.after(note);
+  }
+
+  // For symbols not yet on the watch list there is no stored row, so fill the
+  // header from the freshly computed chart response.
+  const orbFor = { "STRONG BUY": "dgreen", "BUY": "green", "HOLD": "orange",
+                   "SELL": "red", "STRONG SELL": "dred" };
+  const sig = document.getElementById('liveSignal');
+  if (sig && data.current_signal) {
+    sig.querySelector('.orb').className = 'orb ' + (orbFor[data.current_signal] || 'gray');
+    sig.querySelector('b').textContent = data.current_signal;
+    sig.style.display = '';
+    const last = document.getElementById('liveLast');
+    last.querySelector('b').textContent = bars.length
+      ? bars[bars.length - 1].close.toFixed(2) : '—';
+    last.style.display = '';
+    const since = document.getElementById('liveSince');
+    since.querySelector('b').textContent = data.signal_since;
+    since.style.display = '';
+  }
+
+  // The chart's colours and gauge follow the selected timeframe; everything
+  // else in the app is a daily-signal product. Say so rather than letting the
+  // two quietly disagree.
+  if (data.intraday) {
+    const label = document.querySelector('#tfBtns button.on');
+    const note = document.createElement('div');
+    note.className = 'muted tf-note';
+    note.style.margin = '8px 0 0';
+    note.innerHTML = `Candles and gauge show the <b>${label ? label.textContent : timeframe}` +
+      `</b> signal from ${data.available.toLocaleString()} bars. Watch list, ` +
+      `alerts and screeners always use the daily signal.`;
+    canvas.parentElement.after(note);
+  }
+
+  applyRange();
+}
+
+function applyRange() {
+  view = bars.slice(-ranges()[rangeIdx][0]);
+  draw();
+}
+
+function markActive(group, match) {
+  document.querySelectorAll(group + ' button').forEach(b =>
+    b.classList.toggle('on', match(b)));
+}
+function paintRanges() {
+  const r = ranges();
+  document.querySelectorAll('#rangeBtns button').forEach((b, i) => {
+    b.textContent = r[i][1];
+    b.title = r[i][0] + ' bars';
+    b.classList.toggle('on', i === rangeIdx);
+  });
+}
+paintRanges();
+
+document.querySelectorAll('#rangeBtns button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    rangeIdx = +btn.dataset.idx;
+    paintRanges();
+    applyRange();
+  });
+});
+
+document.querySelectorAll('#tfBtns button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.tf === timeframe) return;
+    timeframe = btn.dataset.tf;
+    markActive('#tfBtns', b => b === btn);
+    paintRanges();
+    fetch('/timeframe/' + timeframe, { method: 'POST' }).catch(() => {});
+    load();                                // a new timeframe needs new bars
+  });
+});
+
+document.querySelectorAll('#typeBtns button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    chartType = btn.dataset.type;
+    markActive('#typeBtns', b => b === btn);
+    draw();                                  // repaint immediately…
+    fetch('/chart_type/' + chartType, { method: 'POST' })  // …then remember it
+      .catch(() => {});                      // a failed save just isn't sticky
+  });
+});
+// ---- signal gauge ---------------------------------------------------------
+// Five 36° zones on a semicircular dial, Strong Sell (left) to Strong Buy
+// (right). The needle is a CSS rotation, so pointing it is one transform.
+const GAUGE = document.getElementById('signalGauge');
+const GAUGE_ORDER = ["STRONG SELL", "SELL", "HOLD", "BUY", "STRONG BUY"];
+const GAUGE_VARS  = ["--red-dark", "--red", "--orange", "--green", "--green-dark"];
+const INITIAL_SIGNAL = {{ (state['signal'] if state and state['signal'] else None)|tojson }};
+
+function gaugePoint(deg, r) {         // math angle: 180° = left, 0° = right
+  const a = deg * Math.PI / 180;
+  return [100 + r * Math.cos(a), 96 - r * Math.sin(a)];
+}
+
+function drawGauge() {
+  if (!GAUGE) return;
+  const R = 74, LABEL_R = 97;
+  for (let i = 0; i < 5; i++) {
+    // A 1.5° gap between zones keeps them reading as five distinct segments.
+    const a0 = 180 - i * 36 - 1.5, a1 = 180 - (i + 1) * 36 + 1.5;
+    const [x0, y0] = gaugePoint(a0, R), [x1, y1] = gaugePoint(a1, R);
+    const path = document.getElementById('gz' + i);
+    path.setAttribute('d', `M ${x0} ${y0} A ${R} ${R} 0 0 1 ${x1} ${y1}`);
+    path.setAttribute('stroke', css(GAUGE_VARS[i]));
+
+    const [lx, ly] = gaugePoint(180 - (i + 0.5) * 36, LABEL_R);
+    const label = document.getElementById('gl' + i);
+    label.setAttribute('x', lx);
+    label.setAttribute('y', ly + 2.5);
+  }
+}
+
+function setGauge(signal) {
+  if (!GAUGE) return;
+  const needle = document.getElementById('gneedle');
+  const text = document.getElementById('gtext');
+  const idx = GAUGE_ORDER.indexOf(signal);
+  if (idx < 0) {                       // no signal — park the needle, say so
+    needle.style.transform = 'rotate(0deg)';
+    needle.style.opacity = '.25';
+    text.textContent = 'NO SIGNAL';
+    text.style.fill = css('--text-soft');
+    return;
+  }
+  // Zone centers sit at 162°,126°,90°,54°,18°; the needle is drawn at 90°.
+  needle.style.transform = `rotate(${(idx - 2) * 36}deg)`;
+  needle.style.opacity = '1';
+  text.textContent = signal;
+  text.style.fill = css(GAUGE_VARS[idx]);
+}
+
+function alignGauge() {
+  // Line the gauge's left edge up with the Candles button above it. The chip
+  // is pushed right by margin-left:auto, so any leftover distance between the
+  // two left edges is returned as right margin.
+  const btns = document.getElementById('typeBtns');
+  const chip = document.getElementById('gaugeChip');
+  if (!btns || !chip) return;
+  chip.style.marginRight = '0px';
+  const d = chip.getBoundingClientRect().left - btns.getBoundingClientRect().left;
+  if (d > 0) chip.style.marginRight = d + 'px';
+}
+
+drawGauge();
+setGauge(INITIAL_SIGNAL);
+alignGauge();
+window.addEventListener('resize', alignGauge);
+
+// ---- free indicator panel -------------------------------------------------
+const NUM = (v, d = 2) => (v === null || v === undefined) ? '—' : v.toFixed(d);
+const BIG = v => {
+  if (v === null || v === undefined) return '—';
+  if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return v.toFixed(0);
+};
+
+async function loadIndicators() {
+  if (!SYMBOL) return;
+  let d;
+  try {
+    d = await (await fetch(`/api/indicators/${SYMBOL}`)).json();
+  } catch (e) { d = { error: 'request failed' }; }
+
+  const checkEl = document.getElementById('checkList');
+  const indEl = document.getElementById('indList');
+  if (!checkEl) return;
+  if (d.error) {
+    checkEl.innerHTML = `<div class="empty">No indicator data: ${d.error}</div>`;
+    indEl.innerHTML = '';
+    document.getElementById('confVerdict').textContent = 'unavailable';
+    return;
+  }
+
+  const c = d.confidence || {};
+  document.getElementById('confScore').textContent =
+    c.confidence === null || c.confidence === undefined ? '—' : Math.round(c.confidence) + '%';
+  document.getElementById('confVerdict').textContent = c.verdict || '';
+  document.getElementById('confBreak').textContent =
+    `${c.bull} bullish · ${c.bear} bearish · ${c.neutral} neutral`;
+  const meter = document.getElementById('confMeter');
+  const bull = c.bull_score === null || c.bull_score === undefined ? 0 : c.bull_score;
+  meter.children[0].style.width = bull + '%';
+  meter.children[1].style.width = (100 - bull) + '%';
+
+  const mark = { bull: ['▲', '--green'], bear: ['▼', '--red'], neutral: ['●', '--text-soft'] };
+  checkEl.innerHTML = '<table><tbody>' + (d.checks || []).map(k => {
+    const [glyph, colorVar] = mark[k.state] || mark.neutral;
+    return `<tr>
+      <td style="text-align:left">${k.label}</td>
+      <td class="num">${k.value}</td>
+      <td style="width:32px; color:var(${colorVar}); font-weight:700"
+          title="${k.state}">${glyph}</td></tr>`;
+  }).join('') + '</tbody></table>';
+
+  const i = d.indicators || {};
+  const rows = [
+    ['Last close', NUM(i.close)],
+    ['Day change', i.day_change_pct === null || i.day_change_pct === undefined ? '—'
+      : `${NUM(i.day_change)} (${NUM(i.day_change_pct)}%)`],
+    ['RSI (14)', NUM(i.rsi, 1)],
+    ['MACD / signal', `${NUM(i.macd, 3)} / ${NUM(i.macd_signal, 3)}`],
+    ['MACD histogram', NUM(i.macd_hist, 3)],
+    ['SMA 20 / 50 / 200', `${NUM(i.sma20)} / ${NUM(i.sma50)} / ${NUM(i.sma200)}`],
+    ['EMA 21', NUM(i.ema21)],
+    ['ATR (14)', i.atr_pct === null || i.atr_pct === undefined
+      ? NUM(i.atr) : `${NUM(i.atr)} (${NUM(i.atr_pct, 1)}%)`],
+    ['Bollinger 20,2', `${NUM(i.bb_lower)} – ${NUM(i.bb_upper)}`],
+    ['%B position', i.bb_pos === null || i.bb_pos === undefined ? '—' : NUM(i.bb_pos, 0) + '%'],
+    ['ADX / +DI / -DI', `${NUM(i.adx, 1)} / ${NUM(i.plus_di, 1)} / ${NUM(i.minus_di, 1)}`],
+    ['Stochastic %K / %D', `${NUM(i.stoch_k, 1)} / ${NUM(i.stoch_d, 1)}`],
+    ['52-week range', `${NUM(i.low_52w)} – ${NUM(i.high_52w)}`],
+    ['Position in range', i.range_pos_52w === null || i.range_pos_52w === undefined
+      ? '—' : NUM(i.range_pos_52w, 0) + '%'],
+    ['Volume / 20-day avg', `${BIG(i.volume)} / ${BIG(i.volume_avg20)}`],
+    ['Realized vol (20d, ann.)', i.realized_vol === null || i.realized_vol === undefined
+      ? '—' : NUM(i.realized_vol, 1) + '%'],
+    ['Return 1W / 1M / 3M', `${NUM(i.change_1w, 1)}% / ${NUM(i.change_1m, 1)}% / ${NUM(i.change_3m, 1)}%`],
+    ['Return 6M / 1Y', `${NUM(i.change_6m, 1)}% / ${NUM(i.change_1y, 1)}%`],
+  ];
+  indEl.innerHTML = '<table><tbody>' + rows.map(([k, v]) =>
+    `<tr><td style="text-align:left">${k}</td><td class="num">${v}</td></tr>`).join('')
+    + '</tbody></table>';
+}
+loadIndicators();
+
+canvas && canvas.addEventListener('mousemove', showTip);
+canvas && canvas.addEventListener('mouseleave', () => tip.style.display = 'none');
+window.addEventListener('resize', draw);
+// Repaint whenever the canvas actually gets (or changes) width — covers the
+// first layout, pane/window resizes, and returning to a background tab.
+if (canvas && window.ResizeObserver) new ResizeObserver(draw).observe(canvas);
+load();
+</script>
+{% endblock %}

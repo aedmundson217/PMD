@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}Premium Market Dashboard — WTA Signals{% endblock %}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* =====================================================================
+     Premium Market Dashboard — one shell, seven themes.
+
+       professional — navy / slate / gold, Bloomberg-meets-SaaS  (default)
+       modern       — charcoal with teal + cyan, sleek and futuristic
+       classic      — the original member-area look: black, tan, glossy orbs
+       terminal     — Dark Trader: black, graphite, neon signals
+       minimal      — Minimal White: white, soft gray, muted blue
+       slate        — professional light/dark with filled signal pills
+       aurora       — vibrant glassmorphism, gradient accents
+
+     Every theme sets the same variable contract, so the layout below never
+     branches on which one is active except for deliberate flourishes.
+     ===================================================================== */
+
+  :root, body.theme-professional {
+    --page-bg:     #eef1f5;
+    --page-img:    none;
+    --sheet-bg:    #ffffff;
+    --card-bg:     #ffffff;
+    --side-bg:     #12213a;
+    --side-fg:     #93a4bd;
+    --side-fg-on:  #ffffff;
+    --side-hover:  rgba(255,255,255,.07);
+    --side-active: rgba(201,162,39,.16);
+    --text:        #16202e;
+    --text-soft:   #6b7c93;
+    --tab-bg:      #e6eaf0;
+    --tab-border:  #d8dee7;
+    --row-alt:     #f7f9fb;
+    --row-hover:   #eef3fa;
+    --grid:        #e3e8ee;
+    --green:       #1a8a4a;
+    --green-dark:  #106b39;
+    --orange:      #d1900f;
+    --red:         #d43d2f;
+    --red-dark:    #a52318;
+    --accent:      #1b3a63;
+    --accent-2:    #c9a227;
+    --gold:        #c9a227;
+    --radius:      6px;
+    --font:        "Inter", "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+    --font-num:    "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+    --th-bg:       #f4f6f9;
+    --th-color:    #6b7c93;
+    --th-border:   #e3e8ee;
+    --orb-gloss:   none;
+    --shadow:      0 1px 2px rgba(18,33,58,.07), 0 6px 18px rgba(18,33,58,.06);
+    --header-bg:   #ffffff;
+    --bar-bg:      #ffffff;
+    --bar-color:   #6b7c93;
+  }
+
+  /* ---------------- MODERN TECH ---------------- */
+  body.theme-modern {
+    --page-bg:     #0e1620;
+    --page-img:    radial-gradient(900px 420px at 80% -10%, #0e749033, transparent 65%);
+    --sheet-bg:    #14202c;
+    --card-bg:     #16242f;
+    --side-bg:     #0b131b;
+    --side-fg:     #7b93a6;
+    --side-fg-on:  #e6f6fa;
+    --side-hover:  rgba(34,211,238,.08);
+    --side-active: rgba(20,184,166,.18);
+    --text:        #dcecf2;
+    --text-soft:   #7b93a6;
+    --tab-bg:      #1b2b38;
+    --tab-border:  #223644;
+    --row-alt:     #16232f;
+    --row-hover:   #1c2f3d;
+    --grid:        #223644;
+    --green:       #2dd4a7;
+    --green-dark:  #14b8a6;
+    --orange:      #fbbf24;
+    --red:         #fb7185;
+    --red-dark:    #e11d48;
+    --accent:      #22d3ee;
+    --accent-2:    #14b8a6;
+    --gold:        #22d3ee;
+    --radius:      10px;
+    --font:        "Poppins", "SF Pro Display", "Segoe UI Variable", "Segoe UI", sans-serif;
+    --font-num:    "SF Mono", "Cascadia Mono", Consolas, monospace;
+    --th-bg:       #16242f;
+    --th-color:    #7b93a6;
+    --th-border:   #223644;
+    --orb-gloss:   none;
+    --shadow:      0 2px 8px rgba(0,0,0,.35);
+    --header-bg:   #101c26;
+    --bar-bg:      #101c26;
+    --bar-color:   #7b93a6;
+  }
+
+  /* ---------------- CLASSIC ---------------- */
+  /* The chrome that used to be maroon is black; the tan tabs, glossy orbs,
+     Verdana and 4px corners of the original member area are untouched. Tints
+     that leaned pink (sidebar text, row hover, strip text) are now neutral
+     greys so nothing reads as leftover red. */
+  body.theme-classic {
+    --page-bg:     #efefef;
+    --page-img:    none;
+    --sheet-bg:    #ffffff;
+    --card-bg:     #ffffff;
+    --side-bg:     linear-gradient(#2f2f2f, #101010);
+    --side-fg:     #cfcfcf;
+    --side-fg-on:  #ffffff;
+    --side-hover:  rgba(255,255,255,.12);
+    --side-active: rgba(255,255,255,.18);
+    --text:        #222222;
+    --text-soft:   #888888;
+    --tab-bg:      #d9cfb8;
+    --tab-border:  #b5a888;
+    --row-alt:     #f7f5f2;
+    --row-hover:   #ececec;
+    --grid:        #e5ddd0;
+    --green:       #58b515;
+    --green-dark:  #2e7d0e;
+    --orange:      #f2a01e;
+    --red:         #e03a2f;
+    --red-dark:    #a91e14;
+    --accent:      #1c1c1c;
+    --accent-2:    #000000;
+    --gold:        #d9a92c;
+    --radius:      4px;
+    --font:        Verdana, "Segoe UI", Arial, sans-serif;
+    --font-num:    inherit;
+    --th-bg:       linear-gradient(#3c3c3c, #141414);
+    --th-color:    #ffffff;
+    --th-border:   #2a2a2a;
+    --orb-gloss:   inset 0 -3px 4px rgba(0,0,0,.35), 0 1px 1px rgba(0,0,0,.3);
+    --shadow:      0 1px 4px rgba(0,0,0,.15);
+    --header-bg:   #ffffff;
+    --bar-bg:      linear-gradient(#2f2f2f, #101010);
+    --bar-color:   #d8d8d8;
+  }
+
+  /* ---------------- DARK TRADER (terminal) ---------------- */
+  body.theme-terminal {
+    --page-bg:     #080b10;
+    --page-img:    none;
+    --sheet-bg:    #0d1219;
+    --card-bg:     #0d1219;
+    --side-bg:     #05080c;
+    --side-fg:     #5d7183;
+    --side-fg-on:  #00e676;
+    --side-hover:  rgba(0,188,212,.09);
+    --side-active: rgba(0,230,118,.14);
+    --text:        #c8d6e5;
+    --text-soft:   #5d7183;
+    --tab-bg:      #121a24;
+    --tab-border:  #1e2a38;
+    --row-alt:     #0f151d;
+    --row-hover:   #16202c;
+    --grid:        #1a2432;
+    --green:       #00e676;
+    --green-dark:  #00c853;
+    --orange:      #ffb300;
+    --red:         #ff5252;
+    --red-dark:    #ff1744;
+    --accent:      #00bcd4;
+    --accent-2:    #0097a7;
+    --gold:        #ffb300;
+    --radius:      2px;
+    --font:        "JetBrains Mono", "Cascadia Mono", "Source Code Pro", Consolas, monospace;
+    --font-num:    "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --th-bg:       #101822;
+    --th-color:    #00bcd4;
+    --th-border:   #1e2a38;
+    --orb-gloss:   none;
+    --shadow:      0 0 0 1px rgba(0,188,212,.08);
+    --header-bg:   #0d1219;
+    --bar-bg:      #0d1219;
+    --bar-color:   #5d7183;
+  }
+
+  /* ---------------- MINIMAL WHITE ---------------- */
+  body.theme-minimal {
+    --page-bg:     #ffffff;
+    --page-img:    none;
+    --sheet-bg:    #ffffff;
+    --card-bg:     #ffffff;
+    --side-bg:     #fafafa;
+    --side-fg:     #8a8f98;
+    --side-fg-on:  #1b1d21;
+    --side-hover:  #f1f3f6;
+    --side-active: #eaf0f6;
+    --text:        #1b1d21;
+    --text-soft:   #8a8f98;
+    --tab-bg:      #f4f5f7;
+    --tab-border:  #e8eaed;
+    --row-alt:     #fbfbfc;
+    --row-hover:   #f5f8fb;
+    --grid:        #eceef1;
+    --green:       #3f9e6a;
+    --green-dark:  #2f7d52;
+    --orange:      #c8942f;
+    --red:         #cc5f5a;
+    --red-dark:    #a94540;
+    --accent:      #5b7fa6;
+    --accent-2:    #47688a;
+    --gold:        #5b7fa6;
+    --radius:      8px;
+    --font:        "Helvetica Neue", "Nunito", -apple-system, "Segoe UI", Arial, sans-serif;
+    --font-num:    "Helvetica Neue", "Segoe UI", sans-serif;
+    --th-bg:       #ffffff;
+    --th-color:    #8a8f98;
+    --th-border:   #eceef1;
+    --orb-gloss:   none;
+    --shadow:      0 1px 2px rgba(0,0,0,.04);
+    --header-bg:   #ffffff;
+    --bar-bg:      #ffffff;
+    --bar-color:   #8a8f98;
+  }
+  body.theme-minimal .card, body.theme-minimal .sheet { box-shadow: none; }
+
+  /* ---------------- SLATE ---------------- */
+  body.theme-slate {
+    --page-bg:    #f1f5f9;
+    --page-img:   none;
+    --sheet-bg:   #ffffff;
+    --card-bg:    #ffffff;
+    --side-bg:    #0f172a;
+    --side-fg:    #94a3b8;
+    --side-fg-on: #ffffff;
+    --side-hover: rgba(255,255,255,.07);
+    --side-active:rgba(37,99,235,.28);
+    --text:       #0f172a;
+    --text-soft:  #64748b;
+    --tab-bg:     #e2e8f0;
+    --tab-border: #dbe3ec;
+    --row-alt:    #f8fafc;
+    --row-hover:  #eff6ff;
+    --grid:       #e2e8f0;
+    --green:      #16a34a;
+    --green-dark: #15803d;
+    --orange:     #ea8c00;
+    --red:        #ef4444;
+    --red-dark:   #b91c1c;
+    --accent:     #2563eb;
+    --accent-2:   #1d4ed8;
+    --gold:       #2563eb;
+    --radius:     10px;
+    --font:       "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    --font-num:   "SF Mono", "Cascadia Mono", Consolas, monospace;
+    --th-bg:      #f8fafc;
+    --th-color:   #64748b;
+    --th-border:  #e2e8f0;
+    --orb-gloss:  none;
+    --shadow:     0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.06);
+    --header-bg:  #ffffff;
+    --bar-bg:     #ffffff;
+    --bar-color:  #64748b;
+  }
+  @media (prefers-color-scheme: dark) {
+    body.theme-slate {
+      --page-bg: #0b1220; --sheet-bg: #131c2b; --card-bg: #131c2b; --text: #e2e8f0;
+      --text-soft: #94a3b8; --tab-bg: #1e293b; --tab-border: #24344b;
+      --row-alt: #172234; --row-hover: #1e2c42; --grid: #24344b;
+      --th-bg: #172234; --th-color: #94a3b8; --th-border: #24344b;
+      --header-bg: #131c2b; --bar-bg: #131c2b; --side-bg: #080e1a;
+      --green: #22c55e; --orange: #f59e0b; --red: #f87171;
+      --shadow: 0 1px 3px rgba(0,0,0,.5);
+    }
+  }
+
+  /* ---------------- AURORA ---------------- */
+  body.theme-aurora {
+    --page-bg:    #f6f4ff;
+    --page-img:   radial-gradient(900px 500px at 12% -8%, #d8c8ff66, transparent 60%),
+                  radial-gradient(800px 500px at 92% 4%, #b8e6ff5c, transparent 60%),
+                  radial-gradient(700px 460px at 60% 100%, #ffd6ef4d, transparent 60%);
+    --sheet-bg:   rgba(255,255,255,.72);
+    --card-bg:    rgba(255,255,255,.72);
+    --side-bg:    rgba(255,255,255,.55);
+    --side-fg:    #7c6f9b;
+    --side-fg-on: #35275e;
+    --side-hover: rgba(139,92,246,.10);
+    --side-active:rgba(139,92,246,.20);
+    --text:       #251c40;
+    --text-soft:  #7c6f9b;
+    --tab-bg:     rgba(255,255,255,.55);
+    --tab-border: rgba(255,255,255,.85);
+    --row-alt:    rgba(255,255,255,.42);
+    --row-hover:  rgba(139,92,246,.10);
+    --grid:       rgba(120,100,190,.18);
+    --green:      #10b981;
+    --green-dark: #059669;
+    --orange:     #f59e0b;
+    --red:        #f43f5e;
+    --red-dark:   #e11d48;
+    --accent:     #8b5cf6;
+    --accent-2:   #6366f1;
+    --gold:       #ec4899;
+    --radius:     16px;
+    --font:       "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    --font-num:   "Inter", "Segoe UI", sans-serif;
+    --th-bg:      transparent;
+    --th-color:   #7c6f9b;
+    --th-border:  rgba(120,100,190,.18);
+    --orb-gloss:  none;
+    --shadow:     0 8px 32px rgba(109,74,196,.14), 0 2px 6px rgba(109,74,196,.08);
+    --header-bg:  rgba(255,255,255,.6);
+    --bar-bg:     transparent;
+    --bar-color:  #7c6f9b;
+  }
+  @media (prefers-color-scheme: dark) {
+    body.theme-aurora {
+      --page-bg: #0f0a1e;
+      --page-img: radial-gradient(900px 500px at 12% -8%, #6d28d955, transparent 60%),
+                  radial-gradient(800px 500px at 92% 4%, #0e749055, transparent 60%),
+                  radial-gradient(700px 460px at 60% 100%, #be185d40, transparent 60%);
+      --sheet-bg: rgba(30,22,54,.66); --card-bg: rgba(30,22,54,.66);
+      --text: #ece7ff; --text-soft: #a99ecb;
+      --tab-bg: rgba(255,255,255,.07); --tab-border: rgba(255,255,255,.12);
+      --side-bg: rgba(30,22,54,.5); --side-fg: #a99ecb; --side-fg-on: #ece7ff;
+      --row-alt: rgba(255,255,255,.03); --row-hover: rgba(139,92,246,.16);
+      --grid: rgba(180,160,255,.16); --th-color: #a99ecb;
+      --th-border: rgba(180,160,255,.16);
+      --header-bg: rgba(30,22,54,.6);
+      --shadow: 0 8px 32px rgba(0,0,0,.45);
+    }
+  }
+
+  /* ================= shell ================= */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background-color: var(--page-bg); background-image: var(--page-img);
+    background-attachment: fixed; color: var(--text);
+    font-family: var(--font); font-size: 12.5px;
+  }
+  body.theme-terminal { font-size: 12px; }
+  a { color: inherit; }
+
+  /* --- sticky top bar --- */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: var(--header-bg); border-bottom: 1px solid var(--tab-border);
+    padding: 9px 18px; display: flex; align-items: center; gap: 12px;
+    flex-wrap: wrap;
+  }
+  .theme-aurora .topbar { backdrop-filter: blur(16px); }
+  .topbar .logo {
+    width: 32px; height: 32px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 38% 26%,
+                #fdf6cc 0%, #f6e08a 14%, #eccc55 32%,
+                #d9a92c 58%, #b8860b 82%, #8f6708 100%);
+    border: 1px solid #7d5a07;
+    box-shadow: inset 0 -5px 9px rgba(110,74,4,.45),
+                inset 0 3px 7px rgba(255,255,255,.40), 0 1px 3px rgba(0,0,0,.35);
+  }
+  .theme-terminal .topbar .logo { box-shadow: 0 0 14px rgba(224,180,40,.45); }
+  .topbar h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.2px; }
+  .topbar h1 small { display: block; font-size: 9.5px; color: var(--text-soft);
+                     font-weight: 500; letter-spacing: 1.1px; }
+  .theme-aurora .topbar h1 {
+    background: linear-gradient(90deg, #8b5cf6, #ec4899);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .theme-aurora .topbar h1 small { -webkit-text-fill-color: var(--text-soft); }
+  .theme-terminal .topbar h1 { color: var(--accent); letter-spacing: 1px; }
+  .grow { flex: 1; }
+
+  /* market status pill in the top bar */
+  .mstatus {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;
+    border-radius: 999px; border: 1px solid var(--tab-border);
+    background: var(--tab-bg); font-size: 11px; font-weight: 700;
+    white-space: nowrap;
+  }
+  .mstatus small { color: var(--text-soft); font-weight: 600; letter-spacing: .4px; }
+  .mstatus .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .mstatus.live .dot { animation: pulse 2.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+
+  .iconbtn {
+    background: var(--tab-bg); border: 1px solid var(--tab-border);
+    color: var(--text); border-radius: var(--radius); padding: 6px 10px;
+    font-size: 13px; cursor: pointer; position: relative; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 6px; font-family: var(--font);
+    text-shadow: none; box-shadow: none; font-weight: 600;
+  }
+  .iconbtn:hover { border-color: var(--accent); }
+  .iconbtn .badge {
+    position: absolute; top: -6px; right: -6px; background: var(--red-dark);
+    color: #fff; border-radius: 10px; font-size: 9px; font-weight: 700;
+    padding: 1px 5px; line-height: 1.5;
+  }
+
+  /* theme picker */
+  .picker { position: relative; }
+  .picker > summary {
+    list-style: none; cursor: pointer; display: inline-flex; align-items: center;
+    gap: 7px; padding: 6px 11px; border: 1px solid var(--tab-border);
+    border-radius: var(--radius); background: var(--tab-bg); font-size: 11px;
+    font-weight: 700;
+  }
+  .picker > summary::-webkit-details-marker { display: none; }
+  .picker .sw { display: inline-flex; border-radius: 3px; overflow: hidden;
+                border: 1px solid rgba(0,0,0,.2); }
+  .picker .sw i { width: 9px; height: 12px; display: block; }
+  .picker .menu {
+    position: absolute; right: 0; top: calc(100% + 6px); width: 290px; z-index: 60;
+    background: var(--sheet-bg); border: 1px solid var(--tab-border);
+    border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px;
+  }
+  .theme-aurora .picker .menu { backdrop-filter: blur(18px); }
+  .picker .menu form { margin: 0; }
+  .picker .menu button {
+    width: 100%; text-align: left; background: none; border: none; color: var(--text);
+    padding: 7px 9px; border-radius: var(--radius); cursor: pointer;
+    display: flex; align-items: center; gap: 9px; font-family: var(--font);
+    font-size: 11.5px; font-weight: 600; text-shadow: none; box-shadow: none;
+  }
+  .picker .menu button:hover { background: var(--row-hover); }
+  .picker .menu button.on { background: var(--row-hover); outline: 1px solid var(--accent); }
+  .picker .menu button span small { display: block; color: var(--text-soft);
+                                    font-weight: 400; font-size: 10px; margin-top: 1px; }
+  .picker .menu .head { font-size: 9.5px; letter-spacing: 1px; color: var(--text-soft);
+                        padding: 6px 9px 4px; font-weight: 700; }
+
+  /* --- ticker strip --- */
+  .strip {
+    background: var(--bar-bg); color: var(--bar-color); padding: 6px 18px;
+    font-size: 11px; display: flex; gap: 18px; align-items: center;
+    border-bottom: 1px solid var(--tab-border); overflow-x: auto;
+    white-space: nowrap; scrollbar-width: thin;
+  }
+  .theme-classic .strip { border-bottom: none; }
+  .strip .tk { display: inline-flex; gap: 6px; align-items: center; }
+  .strip .tk b { color: var(--text); font-family: var(--font-num); }
+  .theme-classic .strip .tk b { color: var(--bar-color); }
+
+  /* --- shell grid --- */
+  /* The sidebar itself stretches the full content height so its background
+     never stops mid-page; the nav inside it is what sticks. */
+  .shell { display: flex; align-items: stretch; min-height: calc(100vh - 84px); }
+  .sidebar {
+    width: 208px; flex: none; background: var(--side-bg); color: var(--side-fg);
+    padding: 14px 10px; border-right: 1px solid var(--tab-border);
+  }
+  .sidebar .inner { position: sticky; top: 96px; }
+  body.layout-focus .sidebar { width: 58px; padding: 14px 6px; }
+  body.layout-focus .sidebar .nav a span,
+  body.layout-focus .sidebar .navhead { display: none; }
+  body.layout-focus .sidebar .nav a { justify-content: center; padding: 10px 0; }
+  .theme-aurora .sidebar { backdrop-filter: blur(16px); }
+  .navhead { font-size: 9px; letter-spacing: 1.2px; color: var(--side-fg);
+             opacity: .65; padding: 10px 10px 5px; font-weight: 700; }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav a {
+    display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+    border-radius: var(--radius); color: var(--side-fg); text-decoration: none;
+    font-size: 12px; font-weight: 600; position: relative;
+    transition: background .15s ease, color .15s ease;
+  }
+  .nav a .ico { width: 16px; text-align: center; font-size: 13px; flex: none; }
+  .nav a:hover { background: var(--side-hover); color: var(--side-fg-on); }
+  .nav a.on { background: var(--side-active); color: var(--side-fg-on); }
+  .nav a.on::before {
+    content: ""; position: absolute; left: 0; top: 20%; bottom: 20%; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--accent-2);
+  }
+  .nav a .pill { margin-left: auto; background: var(--red-dark); color: #fff;
+                 border-radius: 9px; font-size: 9px; padding: 1px 6px; font-weight: 700; }
+  .nav .kbd { margin-left: auto; opacity: .45; font-size: 9px; font-family: var(--font-num); }
+  body.layout-focus .nav .kbd { display: none; }
+
+  .main { flex: 1; min-width: 0; padding: 16px 18px 34px; }
+  .rail { width: 258px; flex: none; padding: 16px 18px 34px 0; }
+  @media (max-width: 1180px) { .rail { display: none; } }
+  @media (max-width: 820px) {
+    .sidebar { width: 100%; min-height: 0; padding: 8px; }
+    .sidebar .inner { position: static; display: flex; overflow-x: auto; }
+    .shell { flex-direction: column; min-height: 0; }
+    .nav { flex-direction: row; }
+    .navhead { display: none; }
+    .nav a .kbd { display: none; }
+    .main { padding: 12px; width: 100%; }
+  }
+
+  /* ================= cards & content ================= */
+  .sheet, .card {
+    background: var(--card-bg); border: 1px solid var(--tab-border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .sheet { padding: 14px 16px 18px; }
+  .theme-aurora .sheet, .theme-aurora .card { backdrop-filter: blur(18px); }
+  .card { padding: 13px 15px 15px; }
+  .card > h3 {
+    margin: 0 0 10px; font-size: 11px; letter-spacing: .8px; font-weight: 700;
+    color: var(--text-soft); text-transform: uppercase;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .theme-terminal .card > h3 { color: var(--accent); }
+  .card > h3 .grow { flex: 1; }
+  .grid { display: grid; gap: 12px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 1000px) { .g3, .g4 { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  @media (max-width: 640px)  { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+
+  .page-title { font-size: 18px; font-weight: 700; margin: 0 0 3px; }
+  .page-sub { color: var(--text-soft); font-size: 11.5px; margin: 0 0 14px; }
+
+  /* ---- toolbar / controls ---- */
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+             margin-bottom: 12px; }
+  .toolbar form { display: flex; gap: 8px; align-items: center; margin: 0;
+                  flex-wrap: wrap; }
+  input[type=text], input[type=number], input[type=date], input[type=search],
+  input[type=email], input[type=password],
+  select, textarea {
+    border: 1px solid var(--tab-border); border-radius: var(--radius);
+    padding: 6px 9px; font-size: 12.5px; font-family: var(--font);
+    background: var(--sheet-bg); color: var(--text);
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: 2px solid var(--accent); outline-offset: -1px;
+  }
+  input[type=text].sym-input, input[type=search].sym-input {
+    text-transform: uppercase; width: 120px; }
+  /* Only what the user types is uppercased — placeholders stay readable. */
+  .sym-input::placeholder { text-transform: none; }
+  input[type=file] { font-size: 11.5px; max-width: 220px; color: var(--text); }
+  button {
+    border: 1px solid var(--accent); border-radius: var(--radius); padding: 6px 13px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    background: var(--accent); color: #fff; font-family: var(--font);
+    transition: filter .15s ease, transform .05s ease;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+  .theme-classic button {
+    background: linear-gradient(#8fce4e, #61a423); border-color: #6f9c3a;
+    text-shadow: 0 1px 1px rgba(0,0,0,.3);
+  }
+  .theme-terminal button { color: #041014; }
+  .theme-aurora button {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1); border: none;
+    box-shadow: 0 6px 16px rgba(139,92,246,.4);
+  }
+  .theme-professional button.primary { background: var(--gold); border-color: var(--gold);
+                                       color: #221a02; }
+  button.secondary {
+    background: var(--tab-bg); color: var(--text); border-color: var(--tab-border);
+    box-shadow: none; text-shadow: none;
+  }
+  .theme-classic button.secondary { background: linear-gradient(#fdfdfd, #e8e4da);
+                                    color: #4c4433; }
+  button.icon { background: none; border: none; padding: 1px 4px; font-size: 13px;
+                cursor: pointer; text-shadow: none; color: var(--text);
+                box-shadow: none; }
+  .spacer { flex: 1; }
+  .muted { color: var(--text-soft); font-size: 11px; }
+
+  /* ---- stat tiles ---- */
+  .summary { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+  .summary .chip {
+    background: var(--card-bg); border: 1px solid var(--tab-border);
+    border-radius: var(--radius); padding: 9px 13px; display: flex;
+    align-items: center; gap: 8px; font-size: 12px; box-shadow: var(--shadow);
+  }
+  .theme-classic .summary .chip { padding: 6px 12px; box-shadow: none; }
+  .summary .chip b { font-size: 16px; font-family: var(--font-num); }
+  .summary .chip small { display: block; color: var(--text-soft); font-size: 9.5px;
+                         letter-spacing: .6px; font-weight: 700; }
+  .theme-terminal .summary .chip { border-left: 2px solid var(--accent); }
+
+  .stat { display: flex; flex-direction: column; gap: 2px; }
+  .stat .k { font-size: 9.5px; letter-spacing: .7px; color: var(--text-soft);
+             font-weight: 700; text-transform: uppercase; }
+  .stat .v { font-size: 21px; font-weight: 700; font-family: var(--font-num);
+             line-height: 1.15; overflow-wrap: anywhere; }
+  .stat .s { font-size: 11px; color: var(--text-soft); }
+  /* Word values ("Moderate", "Extreme") are wider than numbers, especially in
+     the monospace themes — give the hero stats their own smaller scale. */
+  #heroStats { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+  #heroStats .v { font-size: 19px; }
+  .theme-terminal #heroStats .v, .theme-modern #heroStats .v { font-size: 16px; }
+
+  /* ---- tables ---- */
+  table { width: 100%; border-collapse: collapse; border: 1px solid var(--grid); }
+  .theme-aurora table, .theme-minimal table { border: none; }
+  th {
+    background: var(--th-bg); color: var(--th-color); font-size: 11px;
+    font-weight: 700; text-align: center; padding: 7px 8px;
+    border: 1px solid var(--th-border);
+  }
+  body:not(.theme-classic) th {
+    text-transform: uppercase; letter-spacing: .5px; font-size: 9.5px;
+    border-left: none; border-right: none;
+  }
+  /* click-to-sort headers (every data table; opt out with data-nosort) */
+  thead th { cursor: pointer; user-select: none; }
+  thead th:empty, table[data-nosort] thead th, thead th[data-nosort] { cursor: default; }
+  thead th[data-sort-dir]::after {
+    content: " \25B4"; font-size: 8px; color: var(--accent);
+  }
+  thead th[data-sort-dir="desc"]::after { content: " \25BE"; }
+  td { padding: 7px 8px; border: 1px solid var(--grid); text-align: center; }
+  body:not(.theme-classic) td { border-left: none; border-right: none; }
+  .theme-terminal td, .theme-terminal th { padding: 5px 8px; }
+  tbody tr:nth-child(even) td { background: var(--row-alt); }
+  tbody tr:hover td { background: var(--row-hover); }
+  /* Selected-for-delete wins over both stripe and hover, on every row. */
+  tbody tr.sel td, tbody tr.sel:hover td,
+  tbody tr.sel:nth-child(even) td {
+    background: color-mix(in srgb, var(--red) 15%, var(--row-alt));
+  }
+  td.sym { font-weight: 700; }
+  .theme-terminal td.sym { color: var(--accent); }
+  td.name { text-align: left; font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums;
+           font-family: var(--font-num); }
+  .pos { color: var(--green-dark); font-weight: 700; }
+  .orange-txt { color: var(--orange); font-weight: 700; }
+  .neg { color: var(--red-dark); font-weight: 700; }
+  .theme-terminal .pos, .theme-modern .pos { color: var(--green); }
+  .theme-terminal .neg, .theme-modern .neg { color: var(--red); }
+  .tbl-wrap { overflow-x: auto; }
+
+  /* ---- signal indicators ---- */
+  .orbcell { display: inline-flex; align-items: center; gap: 6px; font-weight: 700;
+             font-size: 11.5px; }
+  .orb { width: 15px; height: 15px; border-radius: 50%; flex: none;
+         box-shadow: var(--orb-gloss); position: relative; }
+  .orb::after {
+    content: ""; position: absolute; left: 3px; top: 1.5px; width: 9px; height: 5px;
+    border-radius: 50%; background: rgba(255,255,255,.65);
+  }
+  body:not(.theme-classic) .orb::after { display: none; }
+  body:not(.theme-classic) .orb { width: 9px; height: 9px; }
+  .orb.green  { background: radial-gradient(circle at 35% 30%, #b8f36b, var(--green) 65%); }
+  .orb.dgreen { background: radial-gradient(circle at 35% 30%, #7ed957, var(--green-dark) 65%); }
+  .orb.orange { background: radial-gradient(circle at 35% 30%, #ffd98a, var(--orange) 65%); }
+  .orb.red    { background: radial-gradient(circle at 35% 30%, #ff9d8a, var(--red) 65%); }
+  .orb.dred   { background: radial-gradient(circle at 35% 30%, #f06a5a, var(--red-dark) 65%); }
+  .orb.gray   { background: radial-gradient(circle at 35% 30%, #ddd, #999 65%); }
+  body:not(.theme-classic) .orb.green  { background: var(--green); }
+  body:not(.theme-classic) .orb.dgreen { background: var(--green-dark); }
+  body:not(.theme-classic) .orb.orange { background: var(--orange); }
+  body:not(.theme-classic) .orb.red    { background: var(--red); }
+  body:not(.theme-classic) .orb.dred   { background: var(--red-dark); }
+  body:not(.theme-classic) .orb.gray   { background: #94a3b8; }
+
+  /* Filled signal pills in the themes that want them */
+  .theme-slate .orbcell:has(.orb), .theme-aurora .orbcell:has(.orb),
+  .theme-professional .orbcell:has(.orb), .theme-modern .orbcell:has(.orb),
+  .theme-minimal .orbcell:has(.orb) {
+    padding: 3px 10px; border-radius: 999px; font-size: 10.5px;
+    color: #fff; letter-spacing: .2px;
+  }
+  .theme-slate .orbcell:has(.orb) .orb, .theme-aurora .orbcell:has(.orb) .orb,
+  .theme-professional .orbcell:has(.orb) .orb, .theme-modern .orbcell:has(.orb) .orb,
+  .theme-minimal .orbcell:has(.orb) .orb { display: none; }
+  body:not(.theme-classic):not(.theme-terminal) .orbcell:has(.orb.green)  { background: var(--green); }
+  body:not(.theme-classic):not(.theme-terminal) .orbcell:has(.orb.dgreen) { background: var(--green-dark); }
+  body:not(.theme-classic):not(.theme-terminal) .orbcell:has(.orb.orange) { background: var(--orange); }
+  body:not(.theme-classic):not(.theme-terminal) .orbcell:has(.orb.red)    { background: var(--red); }
+  body:not(.theme-classic):not(.theme-terminal) .orbcell:has(.orb.dred)   { background: var(--red-dark); }
+  body:not(.theme-classic):not(.theme-terminal) .orbcell:has(.orb.gray)   { background: #94a3b8; }
+  .theme-aurora .orbcell:has(.orb.green), .theme-aurora .orbcell:has(.orb.dgreen) { box-shadow: 0 3px 12px #10b98166; }
+  .theme-aurora .orbcell:has(.orb.red), .theme-aurora .orbcell:has(.orb.dred) { box-shadow: 0 3px 12px #f43f5e66; }
+  .theme-aurora .orbcell:has(.orb.orange) { box-shadow: 0 3px 12px #f59e0b66; }
+  .legend .orbcell { padding: 2px 8px !important; font-size: 10px !important; }
+
+  /* Dark Trader: bracketed glowing signal text, no pills */
+  .theme-terminal .orbcell { text-transform: uppercase; letter-spacing: .5px; }
+  .theme-terminal .orbcell:has(.orb.green)  { color: var(--green); text-shadow: 0 0 8px #00e67655; }
+  .theme-terminal .orbcell:has(.orb.dgreen) { color: var(--green-dark); text-shadow: 0 0 8px #00c85355; }
+  .theme-terminal .orbcell:has(.orb.orange) { color: var(--orange); text-shadow: 0 0 8px #ffb30055; }
+  .theme-terminal .orbcell:has(.orb.red)    { color: var(--red); text-shadow: 0 0 8px #ff525255; }
+  .theme-terminal .orbcell:has(.orb.dred)   { color: var(--red-dark); text-shadow: 0 0 8px #ff174455; }
+
+  /* ---- data source badges / banners ---- */
+  .src { display: inline-block; padding: 2px 7px; border-radius: 3px;
+         font-size: 9.5px; font-weight: 700; letter-spacing: .4px; white-space: nowrap; }
+  .src.rt      { background: #e2f3d3; color: #2e7d0e; border: 1px solid #9ccc65; }
+  .src.delayed { background: #fdf0d3; color: #9c6d00; border: 1px solid #e0b94f; }
+  body:not(.theme-classic) .src { border-radius: 5px; }
+  .theme-terminal .src.rt      { background: #06210f; color: var(--green); border-color: #0d4a25; }
+  .theme-terminal .src.delayed { background: #241a04; color: var(--orange); border-color: #5a4310; }
+  .theme-modern .src.rt        { background: #06291f; color: var(--green); border-color: #12564a; }
+  .theme-modern .src.delayed   { background: #2a2208; color: var(--orange); border-color: #5f4c12; }
+  .banner {
+    background: #fdf6e0; border: 1px solid #e0c878; border-radius: var(--radius);
+    color: #7a5c00; padding: 8px 12px; margin-bottom: 12px; font-size: 11.5px;
+  }
+  .theme-terminal .banner, .theme-modern .banner {
+    background: #241a04; border-color: #5a4310; color: var(--orange); }
+  @media (prefers-color-scheme: dark) {
+    .theme-slate .banner, .theme-aurora .banner {
+      background: #2c2410; border-color: #6b5720; color: #e8c96a; }
+    .theme-slate .src.rt, .theme-aurora .src.rt {
+      background: #10291a; border-color: #2c6b40; color: #6ee7a0; }
+    .theme-slate .src.delayed, .theme-aurora .src.delayed {
+      background: #2c2410; border-color: #6b5720; color: #e8c96a; }
+  }
+
+  .sec-title { font-size: 13.5px; font-weight: 700; margin: 4px 0 10px;
+               display: flex; align-items: center; gap: 8px; }
+  .theme-terminal .sec-title { color: var(--accent); text-transform: uppercase;
+                               letter-spacing: 1px; font-size: 12px; }
+  /* Collapsible section, same shape as Near Misses on the Screeners tab.
+     The summary carries the counts so a closed section still tells you
+     whether it is worth opening. */
+  details.sec > summary { cursor: pointer; list-style: none;
+                          font-size: 13.5px; font-weight: 700;
+                          margin: 4px 0 10px; display: flex;
+                          align-items: center; gap: 8px; }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec > summary::before { content: "\25B8"; font-size: 11px;
+                                  color: var(--text-soft);
+                                  transition: transform .12s ease; }
+  details.sec[open] > summary::before { transform: rotate(90deg); }
+  .theme-terminal details.sec > summary { color: var(--accent);
+      text-transform: uppercase; letter-spacing: 1px; font-size: 12px; }
+  details.sec > summary .count { font-weight: 400; color: var(--text-soft);
+                                 font-size: 11.5px; }
+  .unread-pill { background: var(--red-dark); color: #fff; border-radius: 10px;
+                 font-size: 10px; padding: 1px 8px; }
+  tr.unread td { background: #fff6df !important; }
+  .theme-terminal tr.unread td, .theme-modern tr.unread td { background: #1d1705 !important; }
+  @media (prefers-color-scheme: dark) {
+    .theme-slate tr.unread td, .theme-aurora tr.unread td { background: #2a2310 !important; }
+  }
+  .arrow { color: var(--text-soft); padding: 0 3px; }
+  .empty { padding: 20px; text-align: center; color: var(--text-soft); }
+  /* "No <asset> match <screen> right now" — the headline answer on an empty
+     screen, so it steps up a size and goes bold. */
+  .empty.headline { font-size: 14px; font-weight: 700; }
+  .footnote { color: var(--text-soft); font-size: 10.5px; margin-top: 14px;
+              line-height: 1.5; }
+
+  /* ---- asset-class pills (Markets, Watch List, Portfolio, Alerts, Chart) ---- */
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+  .pill {
+    padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: var(--tab-bg); color: var(--text-soft); text-decoration: none;
+    border: 1px solid var(--tab-border); white-space: nowrap;
+    transition: background .15s ease, color .15s ease;
+  }
+  .pill b { font-weight: 700; opacity: .65; margin-left: 3px; }
+  .pill:hover { color: var(--text); border-color: var(--accent); }
+  .pill.empty { opacity: .5; }
+  .pill.on { background: var(--text); color: var(--page-bg);
+             border-color: var(--text); opacity: 1; }
+  .theme-classic .pill.on { background: var(--accent); color: #fff;
+                            border-color: var(--accent); }
+  .theme-terminal .pill { text-transform: uppercase; letter-spacing: .5px; }
+  .theme-terminal .pill.on { background: var(--accent); color: #041014;
+                             border-color: var(--accent); }
+  .theme-aurora .pill.on { background: linear-gradient(135deg,#8b5cf6,#6366f1);
+                           color: #fff; border-color: transparent; }
+  .pill.sym { font-family: var(--font-num); padding: 5px 11px; font-size: 11px; }
+  /* A pill that is a checkbox rather than a link. */
+  .pill.toggle { display: inline-flex; align-items: center; gap: 7px;
+                 cursor: pointer; user-select: none; }
+  .pill.toggle input { margin: 0; cursor: pointer; accent-color: var(--accent); }
+  .pill.toggle b { opacity: .65; }
+  td.cls, .cls { font-size: 10px; letter-spacing: .4px; text-transform: uppercase;
+                 color: var(--text-soft); font-weight: 700; }
+
+  /* ---- segmented button group (chart type, range) ---- */
+  /* Bulk-delete toolbar above the watch list and portfolio tables. */
+  .bulkbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+             margin: 0 0 8px; }
+  .bulkbar .muted { font-size: 11.5px; }
+  button.danger { background: var(--red-dark); border-color: var(--red-dark);
+                  color: #fff; }
+  button.danger:disabled { background: transparent; color: var(--text-soft);
+                           border-color: var(--line); cursor: not-allowed;
+                           filter: none; }
+  .theme-terminal button.danger { color: #fff; }
+  /* Row checkboxes sit beside the X; give them a real hit area. */
+  td > input[type=checkbox], th > input[type=checkbox] {
+    width: 15px; height: 15px; vertical-align: middle; cursor: pointer;
+    accent-color: var(--red-dark); margin-left: 6px;
+  }
+
+  .btngroup { display: flex; gap: 4px; }
+  .btngroup button.on {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+  }
+  .theme-terminal .btngroup button.on { color: #041014; }
+  .theme-classic .btngroup button.on { background: var(--accent); color: #fff; }
+  .theme-aurora .btngroup button.on {
+    background: linear-gradient(135deg,#8b5cf6,#6366f1); border-color: transparent;
+  }
+
+  /* ---- flash messages ---- */
+  .flashes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .flash { padding: 8px 12px; border-radius: var(--radius); font-size: 11.5px;
+           border: 1px solid var(--tab-border); background: var(--card-bg); }
+  .flash.ok   { border-left: 3px solid var(--green); }
+  .flash.warn { border-left: 3px solid var(--orange); }
+
+  /* ---- meters ---- */
+  .meter { height: 7px; border-radius: 4px; background: var(--tab-bg);
+           overflow: hidden; display: flex; }
+  .meter i { display: block; height: 100%; transition: width .5s ease; }
+  .skel { background: linear-gradient(90deg, var(--tab-bg) 25%,
+          var(--row-hover) 50%, var(--tab-bg) 75%);
+          background-size: 200% 100%; animation: sh 1.3s linear infinite;
+          border-radius: var(--radius); height: 13px; }
+  @keyframes sh { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+
+  /* keyboard-shortcut help */
+  .kbdhelp { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 90;
+             display: none; align-items: center; justify-content: center; }
+  .kbdhelp.open { display: flex; }
+  .kbdhelp .box { background: var(--sheet-bg); border: 1px solid var(--tab-border);
+                  border-radius: var(--radius); padding: 18px 22px; min-width: 300px;
+                  box-shadow: var(--shadow); }
+  .kbdhelp dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px;
+                margin: 10px 0 0; font-size: 12px; }
+  .kbdhelp dt { font-family: var(--font-num); font-weight: 700; color: var(--accent); }
+  .kbdhelp dd { margin: 0; color: var(--text-soft); }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body class="theme-{{ theme }} layout-{{ layout }}">
+
+<div class="topbar">
+  <div class="logo"></div>
+  <h1>Premium Market Dashboard
+    <small>MARKET TIMING &middot; TREND FOLLOWING &middot; WTA SIGNALS</small></h1>
+
+  <span class="mstatus live" id="marketStatus" title="S&amp;P 500 (SPY) WTA trend signal">
+    <span class="dot"></span><small>MARKET</small><b id="marketSignal">…</b>
+  </span>
+
+  <div class="grow"></div>
+
+  <form method="get" action="{{ url_for('screener') }}" style="margin:0">
+    <input type="search" name="symbol" id="globalSearch" placeholder="Search symbol…  /"
+           class="sym-input" style="width:150px"
+           pattern="{{ symbol_pattern }}" title="Chart any ticker">
+  </form>
+
+  <form method="post" action="{{ url_for('refresh_all_route') }}" style="margin:0">
+    <button class="iconbtn" title="Refresh all signals (R)">&#8635;</button>
+  </form>
+
+  <a class="iconbtn" href="{{ url_for('alerts_page') }}" title="Alerts">&#128276;
+    {% if unread %}<span class="badge">{{ unread }}</span>{% endif %}</a>
+
+  <details class="picker" id="themePicker">
+    <summary title="Theme">
+      <span class="sw">
+        {% for t in themes if t.key == theme %}
+          <i style="background: {{ t.swatch[0] }}"></i><i style="background: {{ t.swatch[1] }}"></i>
+        {% endfor %}
+      </span>
+      Theme
+    </summary>
+    <div class="menu">
+      <div class="head">THEME</div>
+      {% for t in themes %}
+      <form method="post" action="{{ url_for('set_theme', name=t.key) }}">
+        <button class="{{ 'on' if theme == t.key }}" type="submit">
+          <span class="sw"><i style="background: {{ t.swatch[0] }}"></i><i
+                style="background: {{ t.swatch[1] }}"></i></span>
+          <span>{{ t.label }}<small>{{ t.blurb }}</small></span>
+        </button>
+      </form>
+      {% endfor %}
+      <div class="head" style="border-top:1px solid var(--grid); margin-top:5px">LAYOUT</div>
+      {% for l in layouts %}
+      <form method="post" action="{{ url_for('set_layout', name=l.key) }}">
+        <button class="{{ 'on' if layout == l.key }}" type="submit">
+          <span>{{ l.label }}<small>{{ l.blurb }}</small></span>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+  </details>
+</div>
+
+<div class="strip" id="tickerStrip">
+  <span class="muted">Signals recalculated every {{ refresh_minutes }} minutes · daily bars</span>
+</div>
+
+<div class="shell">
+  <nav class="sidebar">
+   <div class="inner">
+    <div class="navhead">WORKSPACE</div>
+    <div class="nav">
+      <a href="{{ url_for('dashboard') }}" class="{{ 'on' if active_tab == 'dashboard' }}">
+        <span class="ico">&#9632;</span><span>Dashboard</span><span class="kbd">D</span></a>
+      <a href="{{ url_for('markets') }}" class="{{ 'on' if active_tab == 'markets' }}">
+        <span class="ico">&#9707;</span><span>Markets</span><span class="kbd">M</span></a>
+      <a href="{{ url_for('screeners_page') }}" class="{{ 'on' if active_tab == 'screeners' }}">
+        <span class="ico">&#9906;</span><span>Screeners</span><span class="kbd">C</span></a>
+      <a href="{{ url_for('screener') }}" class="{{ 'on' if active_tab == 'screener' }}">
+        <span class="ico">&#9650;</span><span>Signals &amp; Chart</span><span class="kbd">S</span></a>
+      <a href="{{ url_for('index') }}" class="{{ 'on' if active_tab == 'watchlist' }}">
+        <span class="ico">&#9776;</span><span>Watch List</span><span class="kbd">W</span></a>
+      <a href="{{ url_for('portfolio') }}" class="{{ 'on' if active_tab == 'portfolio' }}">
+        <span class="ico">&#9679;</span><span>Portfolio</span><span class="kbd">P</span></a>
+      <a href="{{ url_for('alerts_page') }}" class="{{ 'on' if active_tab == 'alerts' }}">
+        <span class="ico">&#128276;</span><span>Alerts</span>
+        {% if unread %}<span class="pill">{{ unread }}</span>{% else %}<span class="kbd">A</span>{% endif %}</a>
+    </div>
+    <div class="navhead">SYSTEM</div>
+    <div class="nav">
+      <a href="{{ url_for('settings_page') }}" class="{{ 'on' if active_tab == 'settings' }}">
+        <span class="ico">&#9881;</span><span>Settings</span><span class="kbd">,</span></a>
+      <a href="#" onclick="document.getElementById('kbdHelp').classList.add('open');return false">
+        <span class="ico">?</span><span>Shortcuts</span><span class="kbd">?</span></a>
+    </div>
+   </div>
+  </nav>
+
+  <main class="main">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="flashes">
+        {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
+    {% block page %}
+    <div class="sheet">
+      {% block content %}{% endblock %}
+      <p class="footnote">
+        Signals: Strong Up Trend &rarr; Strong Buy &middot; Up Trend &rarr; Buy &middot;
+        Neutral &rarr; Hold &middot; Down Trend &rarr; Sell &middot; Strong Down Trend
+        &rarr; Strong Sell — computed with the WTA engine (ATR trailing stop +
+        dual adaptive moving averages over the thermo score) on daily Yahoo Finance
+        bars. ST Trend is the ATR trailing-stop state (Up/Down). Confirmation
+        indicators (RSI, MACD, SMA, ADX, Stochastic, Bollinger) are computed
+        locally from the same free bars.
+      </p>
+    </div>
+    {% endblock %}
+  </main>
+
+  {% block rail %}{% endblock %}
+</div>
+
+<div class="kbdhelp" id="kbdHelp" onclick="this.classList.remove('open')">
+  <div class="box" onclick="event.stopPropagation()">
+    <b>Keyboard shortcuts</b>
+    <dl>
+      <dt>D</dt><dd>Dashboard</dd>
+      <dt>M</dt><dd>Markets</dd>
+      <dt>C</dt><dd>Screeners</dd>
+      <dt>S</dt><dd>Signals &amp; chart</dd>
+      <dt>W</dt><dd>Watch list</dd>
+      <dt>P</dt><dd>Portfolio</dd>
+      <dt>A</dt><dd>Alerts</dd>
+      <dt>,</dt><dd>Settings</dd>
+      <dt>/</dt><dd>Focus symbol search</dd>
+      <dt>R</dt><dd>Refresh all signals</dd>
+      <dt>T</dt><dd>Open theme picker</dd>
+      <dt>Esc</dt><dd>Close this</dd>
+    </dl>
+  </div>
+</div>
+
+<script>
+const ROUTES = {
+  d: {{ url_for('dashboard')|tojson }},
+  m: {{ url_for('markets')|tojson }},
+  c: {{ url_for('screeners_page')|tojson }},
+  s: {{ url_for('screener')|tojson }},
+  w: {{ url_for('index')|tojson }},
+  p: {{ url_for('portfolio')|tojson }},
+  a: {{ url_for('alerts_page')|tojson }},
+  ',': {{ url_for('settings_page')|tojson }},
+};
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target.tagName;
+  if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') {
+    if (e.key === 'Escape') e.target.blur();
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (k === 'escape') { document.getElementById('kbdHelp').classList.remove('open'); return; }
+  if (e.key === '?') { document.getElementById('kbdHelp').classList.add('open'); return; }
+  if (e.key === '/') { e.preventDefault(); document.getElementById('globalSearch').focus(); return; }
+  if (k === 't') { document.getElementById('themePicker').open = true; return; }
+  if (k === 'r') { document.querySelector('form[action$="/refresh"]').submit(); return; }
+  if (ROUTES[k]) { location.href = ROUTES[k]; }
+});
+
+// Close the theme picker on an outside click.
+document.addEventListener('click', e => {
+  const p = document.getElementById('themePicker');
+  if (p && p.open && !p.contains(e.target)) p.open = false;
+});
+
+// Top-bar market status + ticker strip, from the cached market overview.
+const SIG_ORB = {"STRONG BUY":"dgreen","BUY":"green","HOLD":"orange",
+                 "SELL":"red","STRONG SELL":"dred"};
+const SIG_VAR = {"STRONG BUY":"--green-dark","BUY":"--green","HOLD":"--orange",
+                 "SELL":"--red","STRONG SELL":"--red-dark"};
+const cssv = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+const pct = v => (v === null || v === undefined) ? '—'
+                 : (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
+
+async function loadChrome() {
+  try {
+    const d = await (await fetch('/api/dashboard')).json();
+    const bm = d.benchmark;
+    if (bm && bm.signal) {
+      const el = document.getElementById('marketSignal');
+      el.textContent = bm.signal;
+      const c = cssv(SIG_VAR[bm.signal] || '--text-soft');
+      el.style.color = c;
+      document.querySelector('#marketStatus .dot').style.background = c;
+      document.getElementById('marketStatus').title =
+        `${bm.symbol} ${bm.name} — WTA ${bm.signal} since ${bm.signal_since}`;
+    }
+    const strip = document.getElementById('tickerStrip');
+    const parts = (d.indices || []).map(r =>
+      `<span class="tk"><b>${r.symbol}</b> ${r.price ? r.price.toFixed(2) : '—'}
+       <span class="${(r.day_change_pct||0) >= 0 ? 'pos' : 'neg'}">${pct(r.day_change_pct)}</span></span>`);
+    if (d.vix && d.vix.price !== null && d.vix.price !== undefined) {
+      parts.push(`<span class="tk"><b>VIX</b> ${d.vix.price.toFixed(2)}
+        <span class="${(d.vix.day_change_pct||0) >= 0 ? 'neg' : 'pos'}">${pct(d.vix.day_change_pct)}</span></span>`);
+    }
+    if (d.risk && d.risk.level) {
+      parts.push(`<span class="tk"><b>RISK</b> ${d.risk.level}</span>`);
+    }
+    if (parts.length) {
+      strip.innerHTML = parts.join('') +
+        `<span class="tk muted" style="margin-left:auto">as of ${d.generated_at || '—'}${d.stale ? ' (stale)' : ''}</span>`;
+    }
+    if (window.onMarketData) window.onMarketData(d);
+  } catch (err) { /* chrome is decorative; the page still works without it */ }
+}
+loadChrome();
+// window.*, not const: a top-level const is not a property of window,
+// so the exporter read undefined and silently fell back to a comma.
+window.EXPORT_DELIM = {{ (export_delim.char if export_delim is defined else ',')|tojson }};
+
+if (!document.body.dataset.noReload) {
+  setTimeout(() => location.reload(), 5 * 60 * 1000);
+}
+
+/* ---- CSV export, on the tables where handing someone the data is a real
+   task: Watch List, Portfolio and both Screeners. Deliberately not on the
+   dashboard strips, where a button would be clutter on a five-row panel.
+
+   It reads the rendered table rather than re-querying, which means it exports
+   exactly what is on screen — your current sort, class filter and screen
+   included. That is almost always what "export this" means; a server-side
+   version would hand back the unfiltered query instead. ---- */
+(function () {
+  // Cells hold display text: "+25.10%", "1,036.00", and a Symbol cell that now
+  // carries badges and a greeks line. `data-export` wins, then the
+  // `data-sort-value` the sorter already needed — one attribute serving both —
+  // and only then the visible text, whitespace collapsed.
+  function cellText(cell) {
+    if (!cell) return '';
+    const ex = cell.dataset?.export;
+    if (ex !== undefined) return ex;
+    const sv = cell.dataset?.sortValue;
+    if (sv !== undefined && sv !== '') {
+      const num = Number(sv);
+      return Number.isFinite(num) ? String(Math.round(num * 1e6) / 1e6) : sv;
+    }
+    const txt = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+    // A cell that is *entirely* a formatted number exports as a number, so a
+    // spreadsheet can sum it: "+18.06%" -> 18.06, "1,896.00" -> 1896. Only a
+    // whole-cell match counts, which leaves "2.5 ITM", "15d" and "3.10 / 3.90"
+    // as the text they are. Without this, whether a column arrived numeric
+    // depended on whether it happened to carry a sort value.
+    if (/^[+-]?[\d,]+(\.\d+)?%?$/.test(txt)) {
+      const num = Number(txt.replace(/[,%]/g, ''));
+      if (Number.isFinite(num)) return String(num);
+    }
+    return txt;
+  }
+  function quote(v, delim) {
+    const s = String(v ?? '');
+    return (s.includes(delim) || s.includes('"') || s.includes('\n'))
+      ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  // A column with no header and no data is a control column — the checkbox,
+  // the remove X, the per-row refresh. Nothing to export.
+  function usefulColumns(table) {
+    const ths = [...table.querySelectorAll('thead th')];
+    return ths.map((th, i) => {
+      const label = (th.textContent || '').replace(/\s+/g, ' ').trim();
+      return { i, label, keep: !!label && !/^Remove All$/i.test(label) };
+    }).filter(c => c.keep);
+  }
+  function tableToText(table, delim) {
+    const cols = usefulColumns(table);
+    const at = (row, idx) => {
+      let col = 0;
+      for (const c of row.cells) {
+        const span = c.colSpan || 1;
+        // Only the column a merged cell *starts* in carries its text; the
+        // rest export blank. Otherwise an option row, whose ST Trend and
+        // Signal are one merged cell, repeated the same string twice.
+        if (idx < col + span) return idx === col ? c : null;
+        col += span;
+      }
+      return null;
+    };
+    const lines = [cols.map(c => quote(c.label, delim)).join(delim)];
+    for (const row of table.tBodies[0]?.rows || []) {
+      lines.push(cols.map(c => quote(cellText(at(row, c.i)), delim)).join(delim));
+    }
+    return lines.join('\r\n');
+  }
+  window.exportTable = function (table, name) {
+    const delim = (window.EXPORT_DELIM || ',');
+    const ext = delim === '\t' ? 'tsv' : 'csv';
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    // The BOM is what makes Excel read UTF-8 rather than mangling the
+    // en dashes and Greek letters already in these tables.
+    const blob = new Blob(['\ufeff' + tableToText(table, delim)],
+                          { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pmd-${name}-${stamp}.${ext}`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  };
+  // Injected rather than written into each template, so a table rebuilt by
+  // JavaScript gets a button without the render code knowing about export.
+  window.attachExport = function (root, name) {
+    (root || document).querySelectorAll('.tbl-wrap').forEach((wrap, i) => {
+      if (wrap.dataset.exportReady) return;
+      const table = wrap.querySelector('table');
+      if (!table || !table.querySelector('thead th')) return;
+      wrap.dataset.exportReady = '1';
+      const btn = document.createElement('button');
+      btn.className = 'secondary';
+      btn.style.cssText = 'padding:3px 10px;font-size:11px;margin:0 0 6px';
+      btn.innerHTML = '&#10515; Export';
+      btn.title = 'Download these rows exactly as shown — current sort, '
+                + 'filter and screen included. Delimiter is set under Settings.';
+      btn.addEventListener('click', () => exportTable(
+        table, i ? `${name}-${i + 1}` : name));
+      wrap.parentNode.insertBefore(btn, wrap);
+    });
+  };
+})();
+
+/* ---- click-to-sort for every data table (Markets, Screeners, Watch List,
+   Portfolio, …). Delegated, so tables rendered later by page scripts work
+   too. Click a header to sort ascending, again for descending. Opt out with
+   data-nosort on the table or a single th. ---- */
+(function () {
+  // "1,234.56" · "+1.2%" · "$52.10" · "2.35B" / "57K jobs" · "—" for n/a
+  const SUFFIX = { k: 1e3, m: 1e6, b: 1e9 };
+  // Walk colSpan rather than trusting cell position. Rows legitimately merge
+  // cells — an option row shows one "AAPL > Hold" cell where a stock row has
+  // separate ST Trend and Signal cells — and indexing by position put every
+  // such row at the bottom. On the Portfolio that is 97 of 141 rows, which
+  // reads as sorting being broken rather than as rows being skipped.
+  function cellAt(row, idx) {
+    let col = 0;
+    for (const cell of row.cells) {
+      const span = cell.colSpan || 1;
+      if (idx < col + span) return cell;
+      col += span;
+    }
+    return null;                 // row is genuinely short of this column
+  }
+  function cellValue(row, idx, nCols) {
+    // A placeholder or error row spans the whole table and has nothing to
+    // sort on — push it to the bottom instead of sorting garbage.
+    let width = 0;
+    for (const cell of row.cells) width += cell.colSpan || 1;
+    if (width !== nCols) return null;
+    const cell = cellAt(row, idx);
+    // A cell that carries context as well as a number — Day % showing the
+    // contract's move with the underlying's beneath it — reads as
+    // "+9.09% EQX +3.8%", which parses as no number at all and silently
+    // falls back to sorting as text. Then +9.09% sorts above +85.71%.
+    // data-sort-value lets such a cell say what it should be ordered by.
+    const explicit = cell?.dataset?.sortValue;
+    if (explicit !== undefined && explicit !== '') return explicit;
+    const txt = (cell?.textContent || '').trim();
+    if (!txt || txt === '—' || txt === '–') return null;
+    return txt;
+  }
+  function asNumber(txt) {
+    const m = txt.replace(/[$,+\s]/g, '').match(/^(-?\d+(?:\.\d+)?)([kmb])?%?$/i);
+    if (!m) return null;
+    return parseFloat(m[1]) * (m[2] ? SUFFIX[m[2].toLowerCase()] : 1);
+  }
+  document.addEventListener('click', e => {
+    const th = e.target.closest('thead th');
+    if (!th || e.target.closest('a, button, input, select, form')) return;
+    if (!th.textContent.trim() || th.hasAttribute('data-nosort')) return;
+    const table = th.closest('table');
+    if (!table || table.hasAttribute('data-nosort')) return;
+    const tbody = table.tBodies[0];
+    if (!tbody || tbody.rows.length < 2) return;
+
+    const headRow = th.parentNode;
+    const idx = [...headRow.children].indexOf(th);
+    const nCols = headRow.children.length;
+    const dir = th.dataset.sortDir === 'asc' ? 'desc' : 'asc';
+    table.querySelectorAll('thead th').forEach(h => {
+      delete h.dataset.sortDir; h.removeAttribute('aria-sort');
+    });
+    th.dataset.sortDir = dir;
+    th.setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
+
+    const rows = [...tbody.rows].map(r => ({ r, v: cellValue(r, idx, nCols) }));
+    // Column is numeric when every filled cell parses as a number.
+    const filled = rows.filter(x => x.v !== null);
+    const numeric = filled.length > 0 && filled.every(x => asNumber(x.v) !== null);
+    const sgn = dir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      if (a.v === null && b.v === null) return 0;
+      if (a.v === null) return 1;              // n/a rows stay at the bottom
+      if (b.v === null) return -1;
+      return sgn * (numeric
+        ? asNumber(a.v) - asNumber(b.v)
+        : a.v.localeCompare(b.v, undefined, { sensitivity: 'base' }));
+    });
+    rows.forEach(x => tbody.appendChild(x.r));
+  });
+})();
+
+// ---------------------------------------------------------------- bulk select
+// Wires a "select all" box, a set of row boxes and a Delete button together.
+// The boxes carry a form="..." attribute so they can sit inside the table
+// while belonging to a form declared outside it — the per-row Remove buttons
+// are already forms, and forms cannot nest.
+function bulkSelect({ all, boxes, button, count, noun, confirmText }) {
+  const head = document.getElementById(all);
+  const btn = document.getElementById(button);
+  const label = document.getElementById(count);
+  if (!head || !btn) return;
+  const rows = () => [...document.querySelectorAll(boxes)];
+
+  function sync() {
+    const list = rows();
+    const on = list.filter(b => b.checked);
+    btn.disabled = on.length === 0;
+    if (label) {
+      label.textContent = on.length
+        ? `${on.length} of ${list.length} selected`
+        : `none selected`;
+    }
+    // Partly-selected reads as neither on nor off.
+    head.indeterminate = on.length > 0 && on.length < list.length;
+    head.checked = list.length > 0 && on.length === list.length;
+    // Make the chosen rows obvious without hunting for ticks.
+    list.forEach(b => {
+      const tr = b.closest('tr');
+      if (tr) tr.classList.toggle('sel', b.checked);
+    });
+  }
+
+  head.addEventListener('change', () => {
+    rows().forEach(b => { b.checked = head.checked; });
+    sync();
+  });
+  document.addEventListener('change', e => {
+    if (e.target.matches(boxes)) sync();
+  });
+  btn.form.addEventListener('submit', e => {
+    const on = rows().filter(b => b.checked);
+    const names = on.slice(0, 8).map(b => b.dataset.label || b.value);
+    const more = on.length > 8 ? `\n…and ${on.length - 8} more` : '';
+    if (!confirm(`${confirmText}\n\nRemove ${on.length} ${noun}` +
+                 `${on.length === 1 ? '' : 's'}?\n\n${names.join(', ')}${more}`)) {
+      e.preventDefault();
+    }
+  });
+  sync();
+}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

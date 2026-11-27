@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}Screeners — Premium Market Dashboard{% endblock %}
+
+{% block content %}
+<h2 class="page-title">Screeners</h2>
+{% if screen == five_min %}
+<p class="page-sub">Option contracts on underlyings carrying a <b>Buy or
+  Strong Buy on the 5-minute chart</b> that also sit at or above their
+  <b>200-period 5-minute SMA</b>. None of the WTA or Classic filters apply
+  here &mdash; this screen runs on its own intraday pass.</p>
+{% else %}
+<p class="page-sub">Price, volume and momentum filters computed locally from
+  free daily bars. <b>WTA Screeners</b> add the screen's signal condition on
+  top; <b>Classic Screeners</b> run the identical filters with the signal
+  condition removed. Tracked symbols are always screened alongside the fixed
+  universe.</p>
+{% endif %}
+
+<div class="pills">
+  <span class="muted" style="align-self:center; margin-right:2px">Universe</span>
+  {% for u in universes %}
+  <span class="pill {{ 'on' if u.key == uni }}" title="{{ u.blurb }}"
+        style="cursor:default">{{ u.label }}</span>
+  {% endfor %}
+  <a class="pill" href="{{ url_for('settings_page') }}"
+     title="Change the screener universe in Settings">Change</a>
+</div>
+
+<div class="pills" id="modePills"{% if screen == five_min %} style="display:none"{% endif %}>
+  {% for m in modes %}
+  <a class="pill {{ 'on' if m.key == mode }}"
+     href="{{ url_for('screeners_page', screen=screen, cls=cls, mode=m.key) }}"
+     title="{{ m.blurb }}">{{ m.label }}</a>
+  {% endfor %}
+</div>
+
+<div class="pills" id="screenPills"{% if screen == five_min %} style="display:none"{% endif %}>
+  {% for s in screens %}
+  <a class="pill {{ 'on' if s.key == screen }}"
+     href="{{ url_for('screeners_page', screen=s.key, cls=cls, mode=mode) }}"
+     title="{{ s.blurb }}">{{ s.label }}</a>
+  {% endfor %}
+</div>
+
+<div class="pills" style="margin-top:2px">
+  <a class="pill {{ 'on' if screen == five_min }}"
+     href="{{ url_for('screeners_page', screen=five_min) }}"
+     title="Option contracts on underlyings carrying a Buy or Strong Buy on
+            the 5-minute chart and sitting at or above their 200-period
+            5-minute SMA. None of the filters above apply to it.">
+    &#9201; Options 5m</a>
+</div>
+
+<div class="pills"{% if screen == five_min %} style="display:none"{% endif %}>
+  {% for key, label in classes %}
+  <a class="pill {{ 'on' if key == cls }}"
+     href="{{ url_for('screeners_page', screen=screen, cls=key, mode=mode) }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<style>@keyframes pulse { 0%,100% { width:8% } 50% { width:92% } }</style>
+<div class="summary" id="screenSummary"></div>
+<div id="screenBody"><div class="skel" style="height:220px"></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.body.dataset.noReload = "1";
+
+const SCREEN = {{ screen|tojson }};
+const CLS = {{ cls|tojson }};
+const MODE = {{ mode|tojson }};
+const FIVE_MIN = {{ five_min|tojson }};
+const UNI_LABEL = {{ (universes | selectattr('key','equalto',uni)
+                      | map(attribute='label') | first) |tojson }};
+
+const priceStr = (v, isOption) => {
+  if (v === null || v === undefined) return '—';
+  // Contracts are quoted in cents; the extra places are noise, not precision.
+  if (isOption) return v.toFixed(2);
+  if (v >= 100) return v.toFixed(2);
+  if (v >= 1) return v.toFixed(4);
+  return v.toFixed(5);
+};
+const cls2 = v => (v === null || v === undefined) ? '' : (v >= 0 ? 'pos' : 'neg');
+const sigPill = s => `<span class="orbcell"><span class="orb ${SIG_ORB[s] || 'gray'}"></span>${s || '—'}</span>`;
+
+// ✓ passed, ✗ failed, – cannot be evaluated (strict: also screens the row out)
+function mark(c) {
+  if (c.ok === 'info') return '';        // informational column, no verdict
+  if (c.ok === 'na')
+    return `<span class="muted" title="does not apply to this asset class — not counted against the row">n/a</span>`;
+  if (c.ok === null || c.ok === undefined)
+    return `<span class="muted" title="cannot be evaluated for this instrument — screens the row out">–</span>`;
+  return c.ok
+    ? `<span style="color:var(--green-dark);font-weight:700">✓</span>`
+    : `<span style="color:var(--red-dark);font-weight:700">✗</span>`;
+}
+
+let DATA = null;
+
+// One delegated handler: render() replaces the whole table, so per-button
+// listeners would be lost on every repaint.
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('.wlbtn');
+  if (!btn) return;
+  const sym = btn.dataset.symbol;
+  const before = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '…';
+  try {
+    const res = await fetch('/api/watchlist/toggle/' + encodeURIComponent(sym),
+                            { method: 'POST' });
+    const j = await res.json();
+    if (j.error) throw new Error(j.error);
+    // Keep the cached data in step so a re-render does not revert the row.
+    (DATA && DATA.rows ? DATA.rows : []).forEach(r => {
+      if (r.symbol === sym) r.on_watchlist = j.on_watchlist;
+    });
+    btn.className = 'src ' + (j.on_watchlist ? 'rt' : 'delayed') + ' wlbtn';
+    btn.innerHTML = j.on_watchlist ? '&#10003; ON' : '+ ADD';
+    btn.title = j.on_watchlist
+      ? 'On the watch list — click to remove'
+      : 'Not on the watch list — click to add';
+  } catch (err) {
+    btn.innerHTML = before;
+    alert('Could not update the watch list for ' + sym + ': ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// The S&P 500 universe takes ~70s to build. The API answers immediately with
+// progress instead of blocking, so show it and poll rather than hanging.
+function renderBuilding(d) {
+  const downloading = d.phase === 'download';
+  // The Yahoo pull is a single batched request with no per-symbol callback,
+  // so it has no percentage to show — say what it is doing instead.
+  const pct = downloading ? 0
+            : (d.total ? Math.round(100 * d.done / d.total) : 0);
+  const step = downloading
+    ? `Downloading two years of daily bars for ${d.total || '…'} symbols`
+    : `Computing indicators and WTA signals`;
+  const detail = downloading
+    ? `one batched request &middot; usually 40&ndash;50 seconds`
+    : `${d.done} of ${d.total || '…'} &middot; ${pct}%`;
+  document.getElementById('screenSummary').innerHTML = '';
+  document.getElementById('screenBody').innerHTML = `
+    <div class="card">
+      <h3>Building the ${d.universe_label} universe</h3>
+      <div class="muted" style="margin:8px 0 12px">
+        ${step}. This runs once &mdash; all six screens and both modes share
+        it, and the result is then cached.
+      </div>
+      <div style="height:8px;border-radius:5px;background:var(--line);
+                  overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:var(--accent);
+                    transition:width .4s;
+                    ${downloading ? 'animation:pulse 1.4s ease-in-out infinite' : ''}"></div>
+      </div>
+      <div class="muted" style="margin-top:8px">${detail}</div>
+    </div>`;
+}
+
+function render() {
+  const d = DATA;
+  if (!d) return;
+  const body = document.getElementById('screenBody');
+  const summary = document.getElementById('screenSummary');
+
+  const classic   = !d.wta_applied;
+  const passing   = d.rows.filter(r => r.passes);
+  // Everything the screen asks for except the signal. These are exactly the
+  // extra rows Classic Screeners surfaces, so the count doubles as a pointer
+  // to that mode rather than to a toggle of its own.
+  const exceptWta = classic ? [] : d.rows.filter(r => r.criteria_ok && !r.wta_ok);
+  // A near miss failed on the numbers. With WTA applied it also has to be a
+  // genuine candidate — right signal, wrong figures. In Classic every row that
+  // missed on the numbers qualifies, because the signal was never a filter.
+  const nearMiss  = d.near_misses === false ? []
+                  : classic ? d.rows.filter(r => !r.criteria_ok)
+                            : d.rows.filter(r => r.wta_ok && !r.criteria_ok);
+  summary.innerHTML = `
+    <div class="chip"><div><small>MODE</small><b>${d.mode_label}</b></div></div>
+    <div class="chip"><div><small>SCREEN</small><b>${d.label}</b></div></div>
+    <div class="chip"><div><small>SIGNAL RULE</small><b>${d.wta_label}</b></div></div>
+    <div class="chip"><div><small>MATCHES</small>
+      <b class="${d.passed ? 'pos' : ''}">${d.passed}</b></div></div>
+    ${classic || d.signal_is_filter === false || d.mode === '5m' ? '' : `<div class="chip" title="Clear every price, volume and
+      momentum filter but not this screen's signal rule. Switch to Classic
+      Screeners to see them."><div><small>FILTERS ONLY</small>
+      <b class="${exceptWta.length ? 'orange-txt' : ''}">${exceptWta.length}</b>
+      <small style="font-weight:400">see Classic</small></div></div>`}
+    <div class="chip"><div><small>UNIVERSE</small><b>${d.universe}</b></div></div>
+    ${d.qualified ? `<div class="chip" title="Underlyings meeting both conditions."><div><small>QUALIFIED</small><b>${d.qualified}</b><small style="font-weight:400">underlyings</small></div></div>` : ''}
+    ${d.bar_time ? `<div class="chip" title="The 5-minute bar these signals were computed from. Yahoo runs about 15 minutes behind, which is three bars."><div><small>BAR</small><b>${d.bar_time.slice(11)}</b></div></div>` : ''}
+    <div class="chip"><span class="src delayed" title="${d.source}">FREE DATA</span>
+      <span class="muted">as of ${d.generated_at}</span></div>`;
+
+  const critHead = d.criteria.map(c =>
+    `<th title="${c.label}">${c.label.replace(/ /g, '&nbsp;')}</th>`).join('');
+
+  // The same badge cluster the Portfolio and Watch List put under a
+  // contract's symbol. Those are Jinja macros and this table is built in JS,
+  // so the markup is mirrored here rather than shared — if one changes, the
+  // other has to follow.
+  const dteBadge = (o) => {
+    if (!o || o.dte === null || o.dte === undefined) return '';
+    if (o.expired) return `<span class="src" style="margin-left:5px;
+      background:var(--red-bg,#fdecea);color:var(--red-dark);
+      border-color:var(--red-dark)">EXPIRED</span>`;
+    if (o.dte > 21) return '';
+    return `<span class="src ${o.dte > 5 ? 'delayed' : 'rt'}"
+      style="margin-left:5px${o.dte <= 2 ? ';color:var(--red-dark);border-color:var(--red-dark)' : ''}"
+      title="Expires ${o.expiry} — ${o.strike} call on ${o.root}. Calendar days, as expiry is quoted.">${o.dte}d</span>`;
+  };
+  const moneyBadge = (o) => {
+    if (!o || o.expired || !o.moneyness) return '';
+    const otm = o.moneyness === 'OTM';
+    const away = (o.pct_from_strike === null || o.pct_from_strike === undefined)
+      ? '' : ` ${o.pct_from_strike >= 0 ? '+' : ''}${o.pct_from_strike.toFixed(1)}%`;
+    return `<span class="src ${otm ? 'rt' : 'delayed'}"
+      style="margin-left:4px${otm ? ';color:var(--red-dark);border-color:var(--red-dark)' : ''}"
+      title="${o.root} at ${o.underlying_price ? o.underlying_price.toFixed(2) : '—'} against a ${o.strike} strike — arithmetic, not a forecast.">${o.moneyness}${away}</span>`;
+  };
+  const greekLine = (g) => g ? `<span class="muted" style="display:block;
+      font-size:10.5px; margin-top:2px; letter-spacing:.02em"
+      title="Delta ${g.delta.toFixed(3)} per 1.00 of the underlying. Theta is per contract, per calendar day — you hold none of these, so there is no position figure to give.">
+      &Delta;${g.delta.toFixed(2)} &middot; &Theta;${g.theta_contract.toFixed(2)}/d
+      <span style="opacity:.7">per contract</span></span>` : '';
+
+  const row = (r, dim) => `<tr style="${dim ? 'opacity:.55' : ''}">
+    <td class="sym" data-export="${r.symbol}"><a href="/screener?symbol=${encodeURIComponent(r.symbol)}${
+        d.chart_tf ? '&tf=' + d.chart_tf : ''}"
+        style="text-decoration:none">${r.symbol}</a>${dteBadge(r.opt)}${moneyBadge(r.opt)}${greekLine(r.greeks)}</td>
+    <td class="num">${priceStr(r.price, !!r.opt)}</td>
+    <td class="num ${cls2(r.day_change_pct)}">${pct(r.day_change_pct)}</td>
+    <td>${sigPill(r.signal)}</td>
+    <td class="muted">${r.signal_since || ''}</td>
+    <td>${r.wta_ok
+        ? '<span style="color:var(--green-dark);font-weight:700">&#10003;</span>'
+        : '<span style="color:var(--red-dark);font-weight:700">&#10007;</span>'}</td>
+    ${r.checks.map(c => `<td class="num" title="${c.label}: ${c.value}">
+        ${mark(c)} <span class="${c.signed === undefined ? 'muted' : cls2(c.signed)}">${c.value}</span></td>`).join('')}
+    <td style="white-space:nowrap">
+      <button class="src ${r.on_watchlist ? 'rt' : 'delayed'} wlbtn"
+              data-symbol="${r.symbol}" style="cursor:pointer"
+              title="${r.on_watchlist
+                ? 'On the watch list — click to remove'
+                : 'Not on the watch list — click to add'}">
+        ${r.on_watchlist ? '&#10003; ON' : '+ ADD'}</button>
+    </td>
+  </tr>`;
+
+  const table = (rows, dim) => `<div class="tbl-wrap"><table>
+    <thead><tr><th>Symbol</th><th>Price</th><th>Day</th><th>Signal</th>
+      <th>Since</th><th title="${classic
+        ? 'Signal shown for information — it is not a filter in Classic mode'
+        : d.wta_label}">WTA${classic ? '*' : ''}</th>
+      ${critHead}<th title="Add or remove this symbol from your watch list without leaving the screen">Watch</th></tr></thead>
+    <tbody>${rows.map(r => row(r, dim)).join('')}</tbody></table></div>`;
+
+  const notCandidates = d.rows.filter(r => !r.wta_ok).length;
+
+  body.innerHTML = `
+    <div class="card" style="margin-bottom:12px">
+      <h3>${d.label} &mdash; ${d.class_label} <span class="grow"></span>
+        <span class="muted">${d.blurb}</span></h3>
+    ${d.note ? `<div class="muted" style="margin:-4px 0 10px">${d.note}</div>` : ''}
+      ${passing.length ? table(passing, false)
+        : `<div class="empty headline">No ${d.class_label.toLowerCase()} match
+           ${d.label} right now.</div>`}
+    </div>
+
+    ${nearMiss.length ? `
+    <details class="card" ${passing.length ? '' : 'open'}>
+      <summary style="cursor:pointer; font-size:11px; font-weight:700;
+                      letter-spacing:.8px; color:var(--text-soft)">
+        NEAR MISSES &mdash; ${nearMiss.length} ${classic
+          ? 'that failed on the numbers'
+          : 'with the right signal, failed on the numbers'}
+        </summary>
+      <div style="margin-top:10px">${table(nearMiss, true)}</div>
+    </details>` : ''}
+
+    ${d.signal_is_filter === false ? `<div class="muted" style="margin-top:10px">
+      The signal is <b>not</b> a filter on this screen &mdash; it is shown so
+      you can see what each name is carrying into its report.
+      ${d.skipped ? d.skipped + ' skipped (no usable history).' : ''}
+    </div>` : classic ? `<div class="muted" style="margin-top:10px">
+      <b>Classic mode:</b> the WTA signal is not part of the filter — these are
+      the ${d.label} base filters alone. The WTA* column still reports each
+      symbol's signal so you can see it, but it never excludes a row.
+      ${d.skipped ? d.skipped + ' skipped (no usable history).' : ''}
+    </div>` : `
+    <div class="muted" style="margin-top:10px">
+      ${notCandidates} of ${d.rows.length} carry a signal outside
+      <b>${d.wta_label}</b>${exceptWta.length
+        ? ` &mdash; ${exceptWta.length} of them clear every other filter, and
+            appear under <b>Classic Screeners</b>`
+        : ' and are not candidates for this screen'}${
+      d.skipped ? ` &middot; ${d.skipped} skipped (no usable history)` : ''}.
+    </div>`}
+    <div class="muted" style="margin-top:10px">
+      &#10003; criterion met &middot; &#10007; failed &middot;
+      <b>n/a</b> does not apply to this asset class (a $3 floor means nothing
+      for an FX rate; forex, indices and yields have no share volume) &mdash;
+      not counted against the row &middot; &ndash; should apply here but could
+      not be evaluated. Matching is strict, so a "&ndash;" screens the row out;
+      an "n/a" does not. ${d.source}.
+    </div>`;
+}
+
+async function load() {
+  const body = document.getElementById('screenBody');
+  try {
+    const url = SCREEN === FIVE_MIN
+      ? '/api/screener5m'
+      : `/api/screeners/${SCREEN}?cls=${CLS}&mode=${MODE}`;
+    DATA = await (await fetch(url)).json();
+  } catch (e) {
+    body.innerHTML = '<div class="card"><div class="empty">Request failed.</div></div>';
+    return;
+  }
+  if (DATA.error) {
+    body.innerHTML = `<div class="card"><div class="empty">${DATA.error}</div></div>`;
+    return;
+  }
+  if (DATA.building) {
+    renderBuilding(DATA);
+    setTimeout(load, 1200);        // poll until the shared stage is ready
+    return;
+  }
+  render();
+  attachExport(document, SCREEN === FIVE_MIN ? 'options5m' : `screener-${SCREEN}-${CLS}`);
+}
+load();
+</script>
+{% endblock %}

@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+
+{% block title %}Markets — Premium Market Dashboard{% endblock %}
+
+{% block content %}
+<h2 class="page-title">Markets</h2>
+<p class="page-sub">Every asset class we can price from a free source. Each pill
+  loads its own basket with the same WTA signal and free-indicator confirmation
+  used everywhere else — and shows where the data came from. Tables are ordered
+  by today's move, biggest gain first.</p>
+
+<div class="pills" id="classPills">
+  {% for key, label, holdable in classes %}
+  <a class="pill {{ 'on' if key == cls }}"
+     href="{{ url_for('markets', cls=key) }}" data-cls="{{ key }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<div class="toolbar" id="optionBar" style="display:none">
+  <form method="get" action="{{ url_for('markets') }}">
+    <input type="hidden" name="cls" value="option">
+    <input type="text" name="symbol" class="sym-input" value="{{ option_symbol }}"
+           placeholder="Underlying" pattern="{{ symbol_pattern }}">
+    <button type="submit">Load chain</button>
+  </form>
+  <select id="expiryPick" style="min-width:150px"></select>
+  <span class="muted" id="optionSpot"></span>
+</div>
+
+<div class="summary" id="classSummary"></div>
+<div id="classBody"><div class="skel" style="height:220px"></div></div>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .itm td { background: var(--row-alt); }
+  td.strike { font-weight: 700; font-family: var(--font-num); }
+</style>
+<script>
+document.body.dataset.noReload = "1";   // don't reload out from under a chain
+
+const CLS = {{ cls|tojson }};
+const OPT_SYMBOL = {{ option_symbol|tojson }};
+
+const n = (v, d = 2) => (v === null || v === undefined) ? '—' : v.toFixed(d);
+const priceStr = v => {
+  if (v === null || v === undefined) return '—';
+  if (v >= 100) return v.toFixed(2);
+  if (v >= 1) return v.toFixed(4);
+  return v.toFixed(5);
+};
+const big = v => {
+  if (v === null || v === undefined) return '—';
+  if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+  return v.toFixed(0);
+};
+const cls2 = v => (v === null || v === undefined) ? '' : (v >= 0 ? 'pos' : 'neg');
+const pill = sig => `<span class="orbcell"><span class="orb ${SIG_ORB[sig] || 'gray'}"></span>${sig || '—'}</span>`;
+const srcBadge = r => r.live
+  ? `<span class="src rt" title="${r.source}">LIVE</span>`
+  : `<span class="src delayed" title="${r.source} — may be up to ~15 min old">DELAYED</span>`;
+const conf = v => (v === null || v === undefined) ? '—' : Math.round(v) + '%';
+
+const body = document.getElementById('classBody');
+const summary = document.getElementById('classSummary');
+
+function chip(k, v, extra = '') {
+  return `<div class="chip"><div><small>${k}</small><b class="${extra}">${v}</b></div></div>`;
+}
+
+// ------------------------------------------------------------- signal basket
+function renderBasket(d) {
+  if (d.error || !d.rows || !d.rows.length) {
+    body.innerHTML = `<div class="card"><div class="empty">
+      ${d.error || 'No data returned for this class.'}</div></div>`;
+    return;
+  }
+  const live = d.live_count || 0;
+  summary.innerHTML =
+    chip('ASSET CLASS', d.label || CLS) +
+    chip('SYMBOLS', d.rows.length) +
+    chip('BULLISH', d.bull_share === null || d.bull_share === undefined
+      ? '—' : Math.round(d.bull_share) + '%',
+      (d.bull_share || 0) >= 50 ? 'pos' : 'neg') +
+    `<div class="chip">${live
+      ? `<span class="src rt">${live}/${d.rows.length} LIVE</span>`
+      : '<span class="src delayed">DELAYED</span>'}
+      <span class="muted">${d.source}</span></div>` +
+    chip('AS OF', d.generated_at || '—');
+
+  const rows = d.rows.map(r => `<tr>
+    <td class="sym"><a href="/screener?symbol=${encodeURIComponent(r.symbol)}"
+        style="text-decoration:none">${r.symbol}</a></td>
+    <td class="name">${r.name}</td>
+    <td class="num">${priceStr(r.price)}</td>
+    <td class="num ${cls2(r.day_change_pct)}">${pct(r.day_change_pct)}</td>
+    <td>${pill(r.signal)}</td>
+    <td class="muted">${r.signal_since || ''}</td>
+    <td class="num ${cls2(r.change_1m)}">${pct(r.change_1m)}</td>
+    <td class="num ${cls2(r.change_3m)}">${pct(r.change_3m)}</td>
+    <td class="num" title="RSI(14)">${n(r.rsi, 0)}</td>
+    <td class="num" title="ADX(14) — trend strength">${n(r.adx, 0)}</td>
+    <td class="num" title="Free-indicator agreement with the WTA signal">${conf(r.confidence)}</td>
+    <td>${srcBadge(r)}</td></tr>`).join('');
+
+  body.innerHTML = `<div class="card"><div class="tbl-wrap"><table>
+    <thead><tr><th>Symbol</th><th>Name</th><th>Price</th><th>Day</th><th>Signal</th>
+      <th>Since</th><th>1M</th><th>3M</th><th>RSI</th><th>ADX</th><th>Conf.</th>
+      <th>Data</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <div class="muted" style="margin-top:9px">Source: ${d.source}</div></div>`;
+}
+
+// ------------------------------------------------------------- economy
+function renderEconomy(d) {
+  if (!d.rows || !d.rows.length) {
+    body.innerHTML = '<div class="card"><div class="empty">Economic data unavailable.</div></div>';
+    return;
+  }
+  summary.innerHTML =
+    chip('SERIES', `${d.ok}/${d.total}`) +
+    `<div class="chip"><span class="src rt">FREE · NO KEY</span>
+      <span class="muted">${d.source}</span></div>` +
+    chip('AS OF', d.generated_at || '—');
+
+  const groups = {};
+  d.rows.forEach(r => (groups[r.group] = groups[r.group] || []).push(r));
+  const mark = { bull: ['▲', '--green'], bear: ['▼', '--red'], neutral: ['', '--text-soft'] };
+
+  body.innerHTML = Object.entries(groups).map(([g, rows]) => {
+    const tr = rows.map(r => {
+      const [glyph, colorVar] = mark[r.state] || mark.neutral;
+      // Payrolls are reported in thousands, so the monthly change reads as
+      // "+57K jobs" rather than a bare 57.
+      const dir = r.change === null || r.change === undefined ? ''
+        : r.unit === 'K jobs'
+          ? (r.change >= 0 ? '+' : '') + Math.round(r.change) + 'K jobs'
+          : (r.change >= 0 ? '+' : '') + r.change.toFixed(3);
+      return `<tr>
+        <td class="name">${r.label}</td>
+        <td class="num">${r.error ? '—' : (r.unit === 'K jobs' ? big(r.value * 1000)
+          : n(r.value, 2) + (r.unit === '%' ? '%' : ''))}</td>
+        <td class="num ${cls2(r.change)}">${dir}</td>
+        <td style="width:30px;color:var(${colorVar});font-weight:700"
+            title="${r.state === 'neutral' ? 'level — direction carries no verdict'
+              : r.state === 'bull' ? 'moving the healthy way' : 'moving the unhealthy way'}">${glyph}</td>
+        <td class="muted">${r.period || ''}</td>
+        <td class="muted">${r.error ? '<span class="src delayed">' + r.error + '</span>' : r.source}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="card" style="margin-bottom:12px">
+      <h3>${g}</h3>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Series</th><th>Latest</th><th>Change</th><th></th>
+          <th>Period</th><th>Source</th></tr></thead>
+        <tbody>${tr}</tbody></table></div></div>`;
+  }).join('') + `<div class="muted">Labor and price statistics come from the
+    <b>BLS public API</b> in one batched request; rates and commodities are
+    market prices from Yahoo Finance; the debt figure is from
+    <b>US Treasury FiscalData</b>. All three are free and need no API key.
+    Arrows mark whether a series moved the healthy way — level readings like
+    yields carry no verdict, so they show direction only.</div>`;
+}
+
+// ------------------------------------------------------------- options
+function renderOptions(d) {
+  document.getElementById('optionBar').style.display = 'flex';
+  if (d.error) {
+    summary.innerHTML = '';
+    body.innerHTML = `<div class="card"><div class="empty">No option chain: ${d.error}</div></div>`;
+    return;
+  }
+  document.getElementById('optionSpot').textContent =
+    `${d.symbol} spot ${n(d.spot)} · ${d.calls.length} calls / ${d.puts.length} puts near the money`;
+
+  const sel = document.getElementById('expiryPick');
+  sel.innerHTML = d.expirations.map(e =>
+    `<option value="${e}" ${e === d.expiry ? 'selected' : ''}>${e}</option>`).join('');
+  sel.onchange = () => load(sel.value);
+
+  summary.innerHTML =
+    chip('UNDERLYING', d.symbol) +
+    chip('SPOT', n(d.spot)) +
+    chip('EXPIRY', d.expiry) +
+    `<div class="chip"><span class="src delayed">DELAYED</span>
+      <span class="muted">${d.source}</span></div>`;
+
+  const side = (rows, title) => `<div class="card">
+    <h3>${title} <span class="grow"></span><span class="muted">${d.expiry}</span></h3>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Strike</th><th>Last</th><th>Bid</th><th>Ask</th>
+        <th>Chg</th><th>Vol</th><th>OI</th><th>IV</th></tr></thead>
+      <tbody>${rows.map(o => `<tr class="${o.itm ? 'itm' : ''}">
+        <td class="strike">${n(o.strike)}</td>
+        <td class="num">${n(o.last)}</td>
+        <td class="num">${n(o.bid)}</td>
+        <td class="num">${n(o.ask)}</td>
+        <td class="num ${cls2(o.change_pct)}">${pct(o.change_pct)}</td>
+        <td class="num">${big(o.volume)}</td>
+        <td class="num">${big(o.open_interest)}</td>
+        <td class="num">${n(o.iv, 1)}%</td></tr>`).join('')}</tbody>
+    </table></div></div>`;
+
+  body.innerHTML = `<div class="grid g2">
+      ${side(d.calls, 'Calls')}${side(d.puts, 'Puts')}</div>
+    <div class="muted" style="margin-top:10px">Chains come from Yahoo Finance
+      (free, delayed). Shaded rows are in the money. Strikes are trimmed to
+      those nearest spot — IV is Yahoo's own implied volatility, not
+      recomputed here.</div>`;
+}
+
+// ------------------------------------------------------------- loader
+async function load(expiry) {
+  body.innerHTML = '<div class="skel" style="height:220px"></div>';
+  let url = `/api/markets/${CLS}`;
+  if (CLS === 'option') {
+    url += `?symbol=${encodeURIComponent(OPT_SYMBOL)}`;
+    if (expiry) url += `&expiry=${encodeURIComponent(expiry)}`;
+  }
+  let d;
+  try {
+    d = await (await fetch(url)).json();
+  } catch (e) {
+    body.innerHTML = '<div class="card"><div class="empty">Request failed.</div></div>';
+    return;
+  }
+  if (CLS === 'economy') renderEconomy(d);
+  else if (CLS === 'option') renderOptions(d);
+  else renderBasket(d);
+}
+load();
+</script>
+{% endblock %}

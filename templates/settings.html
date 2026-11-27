@@ -1,0 +1,586 @@
+{% extends "base.html" %}
+
+{% block title %}Settings — Premium Market Dashboard{% endblock %}
+
+{% block content %}
+<h2 class="page-title">Settings</h2>
+<p class="page-sub">Appearance, data and alert delivery.</p>
+
+<div class="sec-title">Theme</div>
+<div class="grid g3" style="margin-bottom:18px">
+  {% for t in themes %}
+  <form method="post" action="{{ url_for('set_theme', name=t.key) }}" style="margin:0">
+    <button type="submit" class="secondary"
+            style="width:100%; text-align:left; padding:12px 13px; display:block;
+                   {{ 'outline:2px solid var(--accent);' if theme == t.key }}">
+      <span style="display:flex; align-items:center; gap:9px; margin-bottom:6px">
+        <span class="sw" style="display:inline-flex; border-radius:3px; overflow:hidden;
+              border:1px solid rgba(0,0,0,.25)">
+          <i style="width:16px;height:16px;display:block;background:{{ t.swatch[0] }}"></i>
+          <i style="width:16px;height:16px;display:block;background:{{ t.swatch[1] }}"></i>
+        </span>
+        <b style="font-size:12.5px">{{ t.label }}</b>
+        {% if theme == t.key %}<span class="src rt">ACTIVE</span>{% endif %}
+      </span>
+      <span class="muted" style="font-weight:400; display:block">{{ t.blurb }}</span>
+    </button>
+  </form>
+  {% endfor %}
+</div>
+
+<div class="sec-title">Layout</div>
+<div class="grid g2" style="margin-bottom:18px">
+  {% for l in layouts %}
+  <form method="post" action="{{ url_for('set_layout', name=l.key) }}" style="margin:0">
+    <button type="submit" class="secondary"
+            style="width:100%; text-align:left; padding:12px 13px;
+                   {{ 'outline:2px solid var(--accent);' if layout == l.key }}">
+      <b style="font-size:12.5px">{{ l.label }}</b>
+      {% if layout == l.key %}<span class="src rt" style="margin-left:7px">ACTIVE</span>{% endif %}
+      <span class="muted" style="font-weight:400; display:block; margin-top:4px">{{ l.blurb }}</span>
+    </button>
+  </form>
+  {% endfor %}
+</div>
+
+<div class="sec-title">Chart style</div>
+<div class="grid g3" style="margin-bottom:18px">
+  {% for c in chart_types %}
+  <div class="card" style="{{ 'outline:2px solid var(--accent);' if chart_type == c.key }}">
+    <b style="font-size:12.5px">{{ c.label }}</b>
+    {% if chart_type == c.key %}<span class="src rt" style="margin-left:7px">ACTIVE</span>{% endif %}
+    <span class="muted" style="display:block; margin-top:4px">{{ c.blurb }}</span>
+  </div>
+  {% endfor %}
+</div>
+<div class="muted" style="margin:-8px 0 18px">
+  Switch styles from the buttons on <a href="{{ url_for('screener') }}">Signals
+  &amp; Chart</a> — the choice is remembered here. <b>Bars</b> read best for
+  forex, whose daily open and close sit almost on top of each other, leaving a
+  candle with no visible body.
+</div>
+
+<div class="sec-title">Table export</div>
+<div class="card" style="margin-bottom:8px">
+  <form method="post" action="{{ url_for('settings_export') }}"
+        style="margin:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+    <label style="font-size:12.5px; font-weight:700">Delimiter</label>
+    {% for d in exports.options %}
+    <button class="{{ 'btn' if d.key == exports.current.key else 'secondary' }}"
+            name="delimiter" value="{{ d.key }}" title="{{ d.blurb }}"
+            style="padding:4px 12px;font-size:11px">{{ d.label }}</button>
+    {% endfor %}
+    <span class="muted" style="font-size:11.5px">currently
+      <b>{{ exports.current.label|lower }}</b>
+      &middot; files save as <code>.{{ exports.current.ext }}</code></span>
+  </form>
+  <div class="muted" style="margin-top:9px">
+    An <b>Export</b> button sits above the table on the
+    <a href="{{ url_for('index') }}">Watch List</a>,
+    <a href="{{ url_for('portfolio') }}">Portfolio</a> and
+    <a href="{{ url_for('screeners_page') }}">Screeners</a>. It downloads the
+    rows <b>exactly as shown</b> &mdash; your current sort, class filter and
+    screen included &mdash; because that is nearly always what "export this"
+    means. The dashboard panels have no button: on a five-row strip it would
+    be clutter.
+    <br><br>
+    Numbers export as numbers, not as the decorated text on screen: a cell
+    that carries a raw value for sorting exports that value, so
+    <code>+25.10%</code> arrives as <code>25.1</code> and a Symbol cell
+    exports the ticker without its badges. Files carry a byte-order mark so
+    Excel reads the accents and Greek letters instead of mangling them.
+    <br><br>
+    These are the same delimiters <code>csv_import.py</code> already detects on
+    the way in, so anything exported here can be imported straight back.
+  </div>
+</div>
+
+<div class="sec-title">Option greeks</div>
+<div class="card" style="margin-bottom:8px">
+  <form method="post" action="{{ url_for('settings_greeks') }}"
+        style="margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+    <label style="font-size:12.5px; font-weight:700">Risk-free rate</label>
+    <input type="number" name="rate" step="0.25" min="0" max="99"
+           value="{{ '%g'|format(greek_cfg.rate) }}"
+           style="width:80px; padding:5px 8px; font-size:12px;
+                  border:1px solid var(--line); border-radius:var(--radius);
+                  background:transparent; color:var(--text)">
+    <span class="muted" style="font-size:12px">%</span>
+    <button class="btn" style="padding:4px 12px;font-size:11px">Save</button>
+    <button class="btn" name="action" value="refetch"
+            style="padding:4px 12px;font-size:11px">Refetch volatility</button>
+    <span class="muted" style="font-size:11.5px">
+      <b>{{ greek_cfg.priced }}</b> contracts priced
+      {%- if greek_cfg.at %} &middot; {{ greek_cfg.at[:16] }}{% endif %}
+      {%- if not greek_cfg.on %} &middot; <b>turn on Option greeks below to
+        use them</b>{% endif %}</span>
+  </form>
+  <div class="muted" style="margin-top:9px">
+    Computed, not imported. Strike and expiry come from the contract symbol,
+    the underlying price from the tracked underlying, and implied volatility
+    from the option chain &mdash; every input already flows through the app.
+    An imported greeks snapshot would be right at the moment of export and
+    quietly wrong afterwards, sitting next to prices that refresh every
+    {{ refresh_minutes if refresh_minutes is defined else 15 }} minutes.
+    <br><br>
+    <b>Two clocks.</b> Implied volatility is fetched once a day &mdash; one
+    request per underlying and expiry, so 127 contracts collapse to about 81
+    chains. Delta and theta are recomputed from the <b>live</b> underlying
+    price on every refresh, at no network cost, because spot is the input that
+    actually moves.
+    <br><br>
+    A contract nobody has quoted has no volatility on file, and is left
+    without greeks rather than given a default one &mdash; an invented
+    volatility produces a confident-looking delta. The rate matters far less
+    than it looks: moving it from 0% to 8% shifts a 30-day at-the-money delta
+    by about a thousandth.
+  </div>
+</div>
+
+<div class="sec-title">Option contract multiplier</div>
+<div class="card" style="margin-bottom:8px">
+  <form method="post" action="{{ url_for('settings_multiplier') }}"
+        style="margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+    <label style="font-size:12.5px; font-weight:700">Shares per contract</label>
+    <input type="number" name="multiplier" step="1" min="1"
+           value="{{ '%g'|format(mult.default) }}"
+           style="width:90px; padding:5px 8px; font-size:12px;
+                  border:1px solid var(--line); border-radius:var(--radius);
+                  background:transparent; color:var(--text)">
+    <button class="btn" style="padding:4px 12px;font-size:11px">Save default</button>
+    <span class="muted" style="font-size:11.5px">
+      applied to <b>{{ mult.contracts }}</b> option
+      holding{{ '' if mult.contracts == 1 else 's' }}</span>
+  </form>
+  <div class="muted" style="margin-top:9px">
+    A US equity option contract is <b>100 shares</b>, and the quote is per
+    share &mdash; so one contract at 9.05 is a <b>905.00</b> position, not
+    9.05. Portfolio value, gain/loss, the Dashboard totals, the digest and the
+    exit-alert emails all use this number, from one shared calculation, so
+    they cannot drift apart again.
+    <br><br>
+    Changing the default does <b>not</b> rewrite holdings you already have. A
+    stored multiplier is a fact about a specific contract, and restating it
+    because a setting moved would corrupt the position it was set for.
+    <br><br>
+    <b>Adjusted contracts.</b> A split or special dividend can leave a
+    contract on 10 or 50 shares instead of 100, and index options have their
+    own multipliers. Set one by naming it:
+  </div>
+  <form method="post" action="{{ url_for('settings_multiplier') }}"
+        style="margin:10px 0 0; display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+    <input name="symbol" placeholder="AAPL260918C315" required
+           style="width:190px; padding:5px 8px; font-size:12px;
+                  border:1px solid var(--line); border-radius:var(--radius);
+                  background:transparent; color:var(--text)">
+    <input type="number" name="multiplier" step="1" min="1" value="100" required
+           style="width:90px; padding:5px 8px; font-size:12px;
+                  border:1px solid var(--line); border-radius:var(--radius);
+                  background:transparent; color:var(--text)">
+    <button class="secondary" style="padding:4px 12px;font-size:11px">
+      Set for this contract</button>
+  </form>
+  {% if mult.odd %}
+  <div class="tbl-wrap" style="margin-top:12px"><table>
+    <thead><tr><th>Contract</th><th>Shares per contract</th><th>Lots</th></tr></thead>
+    <tbody>
+    {% for o in mult.odd %}
+      <tr><td class="sym">{{ o['symbol'] }}</td>
+        <td class="num">{{ '%g'|format(o['multiplier']) }}</td>
+        <td class="num">{{ o['lots'] }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="muted" style="margin-top:8px">These differ from the default.</div>
+  {% endif %}
+</div>
+
+<div class="sec-title">Position exit alerts</div>
+<div class="card" style="margin-bottom:8px;
+     {{ 'outline:2px solid var(--accent);' if pos_alerts.on }}">
+  <form method="post" action="{{ url_for('settings_position_alerts') }}"
+        style="margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+    <label style="display:flex; align-items:center; gap:8px;
+                  font-size:12.5px; font-weight:700">
+      <input type="checkbox" name="on" value="1" {{ 'checked' if pos_alerts.on }}>
+      Tell me when something I hold leaves the buy family
+    </label>
+    <span class="src {{ 'rt' if pos_alerts.on else 'delayed' }}">
+      {{ 'ON' if pos_alerts.on else 'OFF' }}</span>
+    <button class="btn" style="padding:4px 12px;font-size:11px">Save</button>
+    <button class="btn" name="action" value="sweep"
+            style="padding:4px 12px;font-size:11px">Re-check contract time</button>
+    <span class="muted" style="font-size:11.5px">
+      {{ pos_alerts.exits }} exit alert{{ '' if pos_alerts.exits == 1 else 's' }}
+      &middot; {{ pos_alerts.short }} contracts flagged as too short</span>
+  </form>
+  <div class="muted" style="margin-top:9px">
+    Fires on <b>Buy &rarr; Sell</b> only, and only for symbols you hold. Hold
+    is not an exit &mdash; a trend engine passes through it constantly on its
+    way somewhere, and Buy&nbsp;&rarr;&nbsp;Hold alone is a quarter of the
+    alerts in this book. One email per underlying, listing every position it
+    speaks for, with unrealised P&amp;L and days left: a symbol carrying twelve
+    contracts sends one email, not twelve.
+    <br><br>
+    It also flags contracts that <b>cannot survive to their own exit signal</b>.
+    A buy signal on these underlyings runs a median of about 19 trading bars
+    &mdash; roughly 27 calendar days &mdash; and most contracts held have fewer
+    days than that. Waiting for a sell transition on those means waiting past
+    expiry, so each is flagged once, against its own symbol&rsquo;s measured
+    episode length where there is enough history and the population median
+    where there is not. Without this, two thirds of the option book would carry
+    an exit rule that structurally cannot fire in time, and nothing saying so.
+  </div>
+</div>
+
+<div class="sec-title">Option expiry alerts</div>
+<div class="card" style="margin-bottom:8px;
+     {{ 'outline:2px solid var(--accent);' if exp_alerts.on }}">
+  <form method="post" action="{{ url_for('settings_expiry_alerts') }}"
+        style="margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+    <label style="display:flex; align-items:center; gap:8px;
+                  font-size:12.5px; font-weight:700">
+      <input type="checkbox" name="on" value="1" {{ 'checked' if exp_alerts.on }}>
+      Warn me before a contract expires
+    </label>
+    <span class="src {{ 'rt' if exp_alerts.on else 'delayed' }}">
+      {{ 'ON' if exp_alerts.on else 'OFF' }}</span>
+    <button class="btn" style="padding:4px 12px;font-size:11px">Save</button>
+    <button class="btn" name="action" value="test"
+            style="padding:4px 12px;font-size:11px">Send one now</button>
+    <span class="muted" style="font-size:11.5px">
+      {{ exp_alerts.tracked }} contracts tracked
+      {%- if exp_alerts.expired %} &middot;
+      <b style="color:var(--red-dark)">{{ exp_alerts.expired }} already
+        expired</b>{% endif %}</span>
+  </form>
+  <div class="muted" style="margin-top:9px">
+    One email at <b>10, 5 and 2 days</b> before expiry and again on
+    <b>expiry morning</b>, once per contract per rung, flagging any that is
+    <b>out of the money inside 5 days</b>. Calendar days, as expiry is quoted.
+    {% if exp_alerts.sent %}{{ exp_alerts.sent }} rungs fired so far.{% endif %}
+    <br><br>
+    A signal alert is a judgement about price and can be wrong. This is
+    arithmetic on a date fixed when the contract was written, so it fires
+    exactly when it should. Reaching a rung is enough to fire it &mdash; a
+    contract that crosses five days over a weekend is still warned, rather
+    than skipped for missing the day exactly.
+    <br><br>
+    An expired contract stops being priced and stops producing signal alerts,
+    but is <b>never removed for you</b>: how it closed is P&amp;L only you
+    know. The Watch List and Portfolio each offer a
+    <b>Remove expired</b> button when there is something to clear.
+  </div>
+</div>
+
+<div class="sec-title">Morning report</div>
+<div class="card" style="margin-bottom:8px;
+     {{ 'outline:2px solid var(--accent);' if digest_cfg.on }}">
+  <form method="post" action="{{ url_for('settings_daily_digest') }}"
+        style="margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+    <label style="display:flex; align-items:center; gap:8px;
+                  font-size:12.5px; font-weight:700">
+      <input type="checkbox" name="on" value="1" {{ 'checked' if digest_cfg.explicit }}>
+      Email the card each morning
+    </label>
+    <span class="src {{ 'rt' if digest_cfg.on else 'delayed' }}">
+      {{ 'ON' if digest_cfg.on else 'OFF' }}</span>
+    <label style="font-size:12.5px; font-weight:700">at</label>
+    <input type="time" name="time" value="{{ digest_cfg.time }}"
+           style="padding:5px 8px; font-size:12px; border:1px solid var(--line);
+                  border-radius:var(--radius); background:transparent;
+                  color:var(--text)">
+    <span class="muted" style="font-size:11.5px">New York time
+      &middot; it is {{ market_now }} there now</span>
+    <button class="btn" style="padding:4px 12px;font-size:11px">Save</button>
+    <button class="btn" name="action" value="test"
+            style="padding:4px 12px;font-size:11px">Send one now</button>
+  </form>
+  <div class="muted" style="margin-top:9px">
+    The <b>&ldquo;what changed &mdash; what to do&rdquo;</b> card that opens the
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>, emailed &mdash; held
+    positions signalling exit, watch-list names that have turned positive, and
+    everything sitting close to a signal change.
+    {% if digest_cfg.last %}Last sent <b>{{ digest_cfg.last }}</b>.
+    {% else %}None sent yet.{% endif %}
+    <br><br>
+    <b>09:00 puts it in the inbox before the 09:30 open.</b> The schedule is in
+    <b>New York time</b>, so it holds through daylight saving wherever the
+    machine sits, and it fires on the first refresh at or after the hour
+    &mdash; within {{ refresh_minutes }} minutes of it, not to the second.
+    Quiet days send nothing at all rather than an empty email, so weekends
+    stay silent.
+    {% if digest_cfg.lists and not digest_cfg.explicit %}
+    <br><br>
+    Currently on because <b>{{ digest_cfg.lists|join(' and ') }}</b>
+    {{ 'is' if digest_cfg.lists|length == 1 else 'are' }} set to
+    <b>Daily digest</b> on the <a href="{{ url_for('alerts_page') }}">Alerts</a>
+    tab &mdash; that mode has no instant emails, so the report is the only way
+    those changes reach you. Tick the box above to keep it regardless.
+    {% else %}
+    <br><br>
+    This is independent of the per-list <b>Immediate / Daily digest</b> choice
+    on the <a href="{{ url_for('alerts_page') }}">Alerts</a> tab: that decides
+    whether a change also emails the instant it happens, while this report
+    always covers the whole book.
+    {% endif %}
+  </div>
+</div>
+
+<div class="sec-title">Daily earnings report</div>
+<div class="card" style="margin-bottom:8px;
+     {{ 'outline:2px solid var(--accent);' if ern_report.on }}">
+  <form method="post" action="{{ url_for('settings_earnings_report') }}"
+        style="margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+    <label style="display:flex; align-items:center; gap:8px;
+                  font-size:12.5px; font-weight:700">
+      <input type="checkbox" name="on" value="1" {{ 'checked' if ern_report.on }}>
+      Email once each morning
+    </label>
+    <span class="src {{ 'rt' if ern_report.on else 'delayed' }}">
+      {{ 'ON' if ern_report.on else 'OFF' }}</span>
+    <label style="font-size:12px">at</label>
+    <input type="time" name="time" value="{{ ern_report.time }}"
+           style="padding:5px 8px; font-size:12px; border:1px solid var(--line);
+                  border-radius:var(--radius); background:transparent;
+                  color:var(--text)">
+    <span class="muted" style="font-size:11.5px">New York time
+      &middot; it is {{ market_now }} there now</span>
+    <button class="btn" style="padding:4px 12px;font-size:11px">Save</button>
+    <button class="btn" name="action" value="test"
+            style="padding:4px 12px;font-size:11px">Send one now</button>
+  </form>
+  <div class="muted" style="margin-top:9px">
+    One email listing everything reporting <b>today, tomorrow and in two
+    trading days</b>, scoped to the S&amp;P 500 plus everything you track
+    &mdash; usually a handful of names. Counted in trading days with
+    market holidays excluded.
+    {% if ern_report.last %}Last sent <b>{{ ern_report.last }}</b>.{% endif %}
+    <br><br>
+    The schedule is in <b>New York time</b>, so it holds through daylight
+    saving wherever this machine is. It is checked by the same background loop
+    that refreshes signals, so the mail lands within
+    {{ refresh_minutes if refresh_minutes is defined else 15 }} minutes of the
+    hour you pick &mdash; and only while the dashboard is actually running.
+    For a guaranteed send, schedule
+    <code>earnings_watchlist_alerts.py</code> in Task Scheduler instead.
+  </div>
+</div>
+
+<div class="sec-title">Optional features</div>
+<div class="grid g2" style="margin-bottom:8px">
+  {% for f in features %}
+  <div class="card" style="{{ 'outline:2px solid var(--accent);' if f.on }}">
+    <b style="font-size:12.5px">{{ f.label }}</b>
+    {% if f.on %}<span class="src rt" style="margin-left:7px">ON</span>
+    {% else %}<span class="src delayed" style="margin-left:7px">OFF</span>{% endif %}
+    <span class="muted" style="display:block; margin:5px 0 6px">{{ f.blurb }}</span>
+    <span class="muted" style="display:block; margin-bottom:9px;
+          font-style:italic">Cost: {{ f.cost }}</span>
+    <form method="post" style="margin:0"
+          action="{{ url_for('settings_feature',
+                    key=f.key.replace('feature_','')) }}">
+      <input type="hidden" name="on" value="{{ '0' if f.on else '1' }}">
+      <button class="btn" style="padding:4px 12px;font-size:11px">
+        {{ 'Turn off' if f.on else 'Turn on' }}</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+<div class="muted" style="margin:0 0 18px">
+  Both are off by default. Each costs real work per symbol, and a dashboard
+  that quietly got slower is worse than one missing a badge. Turning either on
+  starts the work it needs in the background, so the numbers appear without
+  you having to trigger a refresh yourself.
+</div>
+
+<div class="sec-title">Screener universe</div>
+<div class="grid g2" style="margin-bottom:8px">
+  {% for u in universes %}
+  <form method="post" action="{{ url_for('settings_universe') }}" style="margin:0">
+    <input type="hidden" name="universe" value="{{ u.key }}">
+    <div class="card" style="{{ 'outline:2px solid var(--accent);' if uni == u.key }}">
+      <b style="font-size:12.5px">{{ u.label }}</b>
+      {% if uni == u.key %}<span class="src rt" style="margin-left:7px">ACTIVE</span>{% endif %}
+      <span class="muted" style="display:block; margin:4px 0 9px">{{ u.blurb }}</span>
+      {% if uni != u.key %}
+      <button class="btn" style="padding:4px 12px;font-size:11px">Use this</button>
+      {% endif %}
+    </div>
+  </form>
+  {% endfor %}
+</div>
+<div class="muted" style="margin:0 0 18px">
+  Which symbols the <a href="{{ url_for('screeners_page') }}">Screeners</a> tab
+  runs over. Whatever you watch or hold is always included on top, in either
+  setting, so a tracked symbol is never invisible to a screen.
+  <br><br>
+  <b>S&amp;P 500 is roughly 8&times; the breadth</b> and gives counts that
+  bear comparison with a full-market screener. The trade is the first build:
+  about 90 seconds &mdash; roughly 45 s to pull two years of daily bars for
+  ~500 names in one batched request, then ~40 s of indicator and signal
+  maths. That work is shared &mdash; all six screens in both modes
+  read the same prepared data, so only the first one pays, and the result is
+  cached for {{ cache_minutes }} minutes. Switching here starts the build
+  immediately in the background, so it is usually warm before you open the
+  tab. Asset classes other than Stocks are unaffected.
+</div>
+
+<div class="sec-title">Data &amp; refresh</div>
+<div class="grid g3" style="margin-bottom:18px">
+  <div class="card"><div class="stat">
+    <span class="k">Signal refresh</span><span class="v">{{ refresh_minutes }} min</span>
+    <span class="s">REFRESH_MINUTES in .env</span></div></div>
+  <div class="card"><div class="stat">
+    <span class="k">Market panel cache</span><span class="v">{{ cache_minutes }} min</span>
+    <span class="s">MARKET_CACHE_MINUTES in .env</span></div></div>
+  <div class="card"><div class="stat">
+    <span class="k">Tracked symbols</span><span class="v">{{ tracked }}</span>
+    <span class="s">watch list ∪ holdings</span></div></div>
+</div>
+
+<div class="sec-title">Email alerts</div>
+<div class="card" style="margin-bottom:18px">
+  {% if email_configured %}
+    <div><span class="src rt">CONFIGURED</span>
+      Signal changes are emailed to <b>{{ alert_to }}</b>.</div>
+  {% else %}
+    <div><span class="src delayed">NOT CONFIGURED</span>
+      Fill this in to receive email alerts. In-app alerts work either way.</div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('settings_email') }}"
+        style="margin:14px 0 0 0; display:grid; gap:10px;
+               grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+    <label style="display:grid; gap:4px">
+      <span class="muted">Send from</span>
+      <input type="email" name="email_address" autocomplete="username"
+             placeholder="you@gmail.com" value="{{ email.email_address }}">
+    </label>
+    <label style="display:grid; gap:4px">
+      <span class="muted">App password</span>
+      <input type="password" name="email_password" autocomplete="new-password"
+             placeholder="{{ 'leave blank to keep the saved one'
+                             if has_password else '16 characters, no spaces' }}">
+    </label>
+    <label style="display:grid; gap:4px">
+      <span class="muted">Send alerts to</span>
+      <input type="email" name="alert_to" autocomplete="email"
+             placeholder="same as the sending address"
+             value="{{ email.alert_to if email.alert_to != email.email_address
+                       else '' }}">
+    </label>
+    <label style="display:grid; gap:4px">
+      <span class="muted">SMTP server</span>
+      <input type="text" name="smtp_server" value="{{ email.smtp_server }}">
+    </label>
+    <label style="display:grid; gap:4px">
+      <span class="muted">SMTP port</span>
+      <input type="number" name="smtp_port" min="1" max="65535"
+             value="{{ email.smtp_port }}">
+    </label>
+    <div style="display:flex; gap:8px; align-items:end; flex-wrap:wrap">
+      <button class="btn">Save</button>
+      {% if email_configured %}
+        <button class="secondary" name="action" value="clear"
+                formnovalidate>Turn off</button>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if email_configured %}
+  <form method="post" action="{{ url_for('settings_email_test') }}"
+        style="margin:10px 0 0 0">
+    <button class="secondary">Send a test email</button>
+  </form>
+  {% endif %}
+
+  <div class="muted" style="margin-top:12px; line-height:1.7">
+    <div>Gmail needs an <b>App Password</b>, not your normal password —
+      myaccount.google.com &rarr; Security &rarr; 2-Step Verification &rarr;
+      App passwords. Other providers use their own SMTP server and port.</div>
+    <div>Saved here, these override <code>EMAIL_ADDRESS</code> and friends in
+      <code>.env</code>. They are stored in your local
+      <code>portfolio.db</code> and never leave this machine.</div>
+    <div>Per-symbol switches live on the row itself, on both the
+      <a href="{{ url_for('index') }}">Watch List</a> and the
+      <a href="{{ url_for('portfolio') }}">Portfolio</a>, each with an
+      all-on/all-off control. Which transitions are worth an email is set on
+      the <a href="{{ url_for('alerts_page') }}">Alerts</a> tab.</div>
+  </div>
+</div>
+
+<div class="sec-title">Retired symbols</div>
+<div class="card">
+  <div class="muted">
+    Removing a symbol no longer erases it. Deleting the losers out of a list
+    makes every measurement computed over what is left ratchet upward &mdash;
+    not because anything performed better, but because the failures are no
+    longer in the sample. These rows keep their signal history so the record
+    stays honest; cleaning the display is fine, cleaning the evidence is not.
+  </div>
+  {% if retired %}
+  <div class="tbl-wrap" style="margin-top:12px"><table>
+    <thead><tr><th>Symbol</th><th>Retired</th><th>Reason</th>
+      <th>Last price</th><th>Last signal</th>
+      <th title="Closed episodes recorded before it was removed">Episodes</th>
+    </tr></thead>
+    <tbody>
+    {% for r in retired %}
+      <tr>
+        <td class="sym">{{ r['symbol'] }}</td>
+        <td class="muted">{{ r['retired_at'] }}</td>
+        <td>{{ r['reason'] or '' }}</td>
+        <td class="num">{{ '%.2f'|format(r['last_price'])
+                           if r['last_price'] is not none else '—' }}</td>
+        <td>{{ r['last_signal'] or '—' }}</td>
+        <td class="num">{{ r['tr_n'] if r['tr_n'] is not none else '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="muted" style="margin-top:10px">Nothing retired yet. Anything you
+    remove from the Watch List or Portfolio will be recorded here.</div>
+  {% endif %}
+</div>
+
+<div class="sec-title">Free data stack</div>
+<div class="card">
+  <div class="muted" style="line-height:1.8">
+    <div><b>Daily OHLCV</b> — Yahoo Finance via <code>yfinance</code>, no key required.</div>
+    <div><b>Signals</b> — the WTA Python engine.</div>
+    <div><b>Confirmation indicators</b> — RSI(14), MACD(12/26/9), SMA 20/50/200,
+      EMA(21), ATR(14), Bollinger(20,2), ADX/DI(14), Stochastic(14,3), 52-week
+      range position and volume ratio, all computed locally in
+      <code>indicators.py</code>.</div>
+    <div><b>Market panels</b> — SPY / QQQ / DIA / IWM, the eleven SPDR sector ETFs,
+      the VIX, eight major FX pairs + the dollar index, and eight crypto pairs,
+      in one batched Yahoo request.</div>
+    <div><b>Asset classes</b> — nine on the Markets tab: stocks, funds, futures,
+      forex, crypto, indices, bonds, economy and options. A symbol's class comes
+      from Yahoo's own <code>quoteType</code>, falling back to the symbol's shape,
+      and drives the Portfolio filter.</div>
+    <div><b>Economy</b> — labor and price statistics from the <b>BLS public API</b>
+      (v1, no registration; one batched POST covers every series and a 6-hour
+      cache keeps us far inside the keyless daily limit), the average rate on
+      federal debt from <b>US Treasury FiscalData</b>, and market-priced rates,
+      dollar, oil and gold from Yahoo.</div>
+    <div><b>Options</b> — Yahoo Finance option chains (free, delayed): near-the-money
+      calls and puts with bid/ask, volume, open interest and implied volatility,
+      plus an expiration picker.</div>
+    <div><b>Forex</b> — Yahoo Finance <code>&lt;PAIR&gt;=X</code> daily OHLC (free,
+      no key). No keyless live FX feed exists, so FX rows are labelled
+      <span class="src delayed">DELAYED</span>. FX carries no exchange volume, so
+      the volume check drops out of the confirmation score.</div>
+    <div><b>Crypto</b> — spot from the <b>Coinbase Exchange public API</b>
+      (<code>/products/&lt;id&gt;/ticker</code>, free and keyless), patched into
+      today's bar before the signal is computed; daily history from Yahoo.
+      Rows Coinbase answered for are labelled
+      <span class="src rt">LIVE</span>.</div>
+    <div><b>Real-time quotes</b> — crypto goes to Coinbase; equities try optional
+      IBKR (TWS/Gateway) then Schwab. When nothing answers, rows are labelled
+      <span class="src delayed">DELAYED</span> rather than presented as live.</div>
+  </div>
+</div>
+{% endblock %}

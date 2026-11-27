@@ -1,0 +1,661 @@
+{% extends "base.html" %}
+{% set orbmap = {'STRONG BUY':'dgreen','BUY':'green','HOLD':'orange',
+                 'SELL':'red','STRONG SELL':'dred'} %}
+
+{% block title %}Dashboard — Premium Market Dashboard{% endblock %}
+
+{% block page %}
+<h2 class="page-title">Dashboard</h2>
+<p class="page-sub">Market trend, portfolio health and signal changes at a glance —
+  every number computed from free daily bars by the WTA engine.</p>
+
+<!-- ===================== hero: market trend signal ===================== -->
+<div class="card" id="heroCard" style="margin-bottom:12px">
+  <h3>Market Trend Signal <span class="grow"></span>
+    <span class="muted" id="heroAsOf">loading…</span></h3>
+  <div style="display:flex; gap:22px; align-items:center; flex-wrap:wrap">
+    <div id="heroSignal" style="display:flex; align-items:center; gap:14px">
+      <div class="skel" style="width:190px; height:44px"></div>
+    </div>
+    <div class="grow"></div>
+    <div class="grid" style="flex:2; min-width:440px" id="heroStats">
+      <div class="stat"><span class="k">S&amp;P (SPY)</span><span class="v" id="hSpy">—</span>
+        <span class="s" id="hSpyChg">—</span></div>
+      <div class="stat"><span class="k">VIX</span><span class="v" id="hVix">—</span>
+        <span class="s" id="hVixChg">—</span></div>
+      <div class="stat"><span class="k">Risk level</span><span class="v" id="hRisk">—</span>
+        <span class="s" id="hRiskNote">—</span></div>
+      <div class="stat"><span class="k">Confirmation</span><span class="v" id="hConf">—</span>
+        <span class="s" id="hConfNote">free indicators</span></div>
+    </div>
+  </div>
+  <div class="meter" style="margin-top:12px" id="heroMeter" title="Indicator agreement with the market signal">
+    <i style="width:0%; background:var(--green)"></i><i style="width:0%; background:var(--red)"></i>
+  </div>
+</div>
+
+{# ---- What changed / what to do ------------------------------------ #}
+<div class="card" style="margin-bottom:14px; border-left:3px solid var(--accent)">
+  <h3>What changed &mdash; what to do <span class="grow"></span>
+    <span class="muted">
+      {% if brief.total %}{{ brief.total }} item{{ '' if brief.total == 1 else 's' }}
+        &middot; last {{ brief.lookback_days }} sessions
+        {%- if brief.at_risk_label %} &middot;
+          <b class="neg">{{ brief.at_risk_label }}</b> in positions signalling exit{% endif %}
+      {% else %}nothing needs a decision right now{% endif %}
+    </span></h3>
+
+  {% if not brief.total %}
+  <div class="empty" style="margin-top:8px">
+    No holding has turned negative, nothing on the watch list has turned
+    positive, and no position is near a flip. State is on the cards below.
+  </div>
+  {% else %}
+  <div class="grid g2" style="margin-top:10px; gap:12px">
+
+    {% if brief.exits %}
+    <div>
+      <div class="sec-title" style="margin:0 0 6px; color:var(--red-dark)">
+        Held &mdash; signal turned negative ({{ brief.exits|length }})</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Symbol</th><th>Signal</th><th class="num">Value</th>
+          <th class="num">Unrealized</th><th>Turned</th></tr></thead>
+        <tbody>
+        {% for r in brief.exits %}
+        <tr>
+          <td class="sym"><a href="{{ url_for('screener', symbol=r.symbol) }}"
+              style="text-decoration:none">{{ r.symbol }}</a></td>
+          <td><span class="orbcell"><span class="orb red"></span>{{ r.signal }}</span></td>
+          <td class="num">{{ '${:,.0f}'.format(r.value) if r.value else '—' }}</td>
+          <td class="num {{ 'pos' if (r.unrealized or 0) >= 0 else 'neg' }}">
+            {%- if r.unrealized is none %}—
+            {%- elif r.unrealized|abs < 10 %}{{ '{:+,.2f}'.format(r.unrealized) }}
+            {%- else %}{{ '{:+,.0f}'.format(r.unrealized) }}{% endif %}</td>
+          <td class="muted">{{ r.turned or '—' }}
+            {%- if r.from_signal %} <span class="muted">from {{ r.from_signal }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>
+    </div>
+    {% endif %}
+
+    {% if brief.entries %}
+    <div>
+      <div class="sec-title" style="margin:0 0 6px; color:var(--green-dark)">
+        Watched &mdash; turned positive ({{ brief.entries|length }})</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Symbol</th><th>Signal</th><th class="num">Price</th>
+          <th class="num">Day</th><th>Turned</th></tr></thead>
+        <tbody>
+        {% for r in brief.entries %}
+        <tr>
+          <td class="sym"><a href="{{ url_for('screener', symbol=r.symbol) }}"
+              style="text-decoration:none">{{ r.symbol }}</a></td>
+          <td><span class="orbcell"><span class="orb green"></span>{{ r.signal }}</span></td>
+          <td class="num">{{ '%.2f'|format(r.price) if r.price else '—' }}</td>
+          <td class="num {{ 'pos' if (r.day_change_pct or 0) >= 0 else 'neg' }}">
+            {{ '%+.2f%%'|format(r.day_change_pct) if r.day_change_pct is not none else '—' }}</td>
+          <td class="muted">{{ r.turned or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>
+    </div>
+    {% endif %}
+
+    {% if brief.flips %}
+    <div>
+      <div class="sec-title" style="margin:0 0 6px; color:var(--orange)">
+        Close to a signal change ({{ brief.flips|length }})</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Symbol</th><th>Signal now</th><th class="num">Value</th>
+          <th class="num" title="Gap between the engine's two adaptive lines,
+            against this symbol's own median gap. Lower means closer to a
+            cross.">Gap</th></tr></thead>
+        <tbody>
+        {% for r in brief.flips %}
+        <tr>
+          <td class="sym"><a href="{{ url_for('screener', symbol=r.symbol) }}"
+              style="text-decoration:none">{{ r.symbol }}</a></td>
+          <td>{{ r.signal }}</td>
+          <td class="num">{{ '${:,.0f}'.format(r.value) if r.value else '—' }}</td>
+          <td class="num"><b class="orange-txt">{{ '%.0f%%'|format(r.gap_ratio * 100) }}</b></td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>
+      <div class="muted" style="margin-top:5px">Gap is the distance between the
+        engine&rsquo;s two lines as a share of this symbol&rsquo;s normal gap.
+        They cross when it reaches zero.</div>
+    </div>
+    {% endif %}
+
+    {% if brief.earnings %}
+    <div>
+      <div class="sec-title" style="margin:0 0 6px">
+        Reporting this week ({{ brief.earnings|length }})</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Symbol</th><th>Signal</th><th>Reports</th>
+          <th class="num">Value</th></tr></thead>
+        <tbody>
+        {% for r in brief.earnings %}
+        <tr>
+          <td class="sym"><a href="{{ url_for('screener', symbol=r.symbol) }}"
+              style="text-decoration:none">{{ r.symbol }}</a></td>
+          <td>{{ r.signal }}</td>
+          <td><span class="src delayed">{{ r.earnings.label }}</span>
+            <span class="muted">{{ r.earnings.date }}</span></td>
+          <td class="num">{{ '${:,.0f}'.format(r.value) if r.value else '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>
+      <div class="muted" style="margin-top:5px">A signal is computed on price
+        history alone &mdash; it knows nothing about the report.</div>
+    </div>
+    {% endif %}
+
+  </div>
+  {% endif %}
+</div>
+
+<!-- ===================== index cards ===================== -->
+<div class="grid g4" id="indexCards" style="margin-bottom:12px">
+  {% for i in range(4) %}
+  <div class="card"><div class="skel" style="width:60%"></div>
+    <div class="skel" style="width:80%; height:22px; margin-top:9px"></div>
+    <div class="skel" style="width:45%; margin-top:9px"></div></div>
+  {% endfor %}
+</div>
+
+<div class="grid g2" style="margin-bottom:12px">
+  <!-- ===================== portfolio ===================== -->
+  <div class="card">
+    <h3>Portfolio <span class="grow"></span>
+      <a class="muted" href="{{ url_for('portfolio') }}">open →</a></h3>
+    {% if summary.holdings %}
+    <div class="grid g2" style="gap:10px">
+      <div class="stat"><span class="k">Current value</span>
+        <span class="v">${{ '{:,.2f}'.format(summary.total_value) }}</span>
+        <span class="s">cost ${{ '{:,.2f}'.format(summary.total_cost) }}</span></div>
+      <div class="stat"><span class="k">Gain / loss</span>
+        <span class="v {{ 'pos' if summary.gain >= 0 else 'neg' }}">
+          {{ '{:+,.2f}'.format(summary.gain) }}</span>
+        <span class="s {{ 'pos' if summary.gain_pct >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % summary.gain_pct }}</span></div>
+    </div>
+    <div style="margin-top:12px">
+      <div class="muted" style="margin-bottom:5px">Holdings by signal —
+        {{ summary.holdings }} position{{ 's' if summary.holdings != 1 }}
+        {%- if summary.unpriced %}, {{ summary.unpriced }} awaiting first refresh{% endif %}</div>
+      <div class="meter" style="height:9px">
+        {% set order = [('STRONG BUY','--green-dark'),('BUY','--green'),
+                        ('HOLD','--orange'),('SELL','--red'),('STRONG SELL','--red-dark')] %}
+        {% for sig, var in order %}
+          {% if summary.by_signal[sig] %}
+          <i style="width: {{ (100 * summary.by_signal[sig] / summary.holdings)|round(1) }}%;
+                    background: var({{ var }})"
+             title="{{ summary.by_signal[sig] }} × {{ sig.title() }}"></i>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px">
+        {% for sig, var in order %}{% if summary.by_signal[sig] %}
+        <span class="orbcell"><span class="orb {{ orbmap[sig] }}"></span>
+          {{ sig.title() }} {{ summary.by_signal[sig] }}</span>
+        {% endif %}{% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <div class="empty">No holdings yet.<br>
+      <a href="{{ url_for('portfolio') }}">Add your first position →</a></div>
+    {% endif %}
+  </div>
+
+  <!-- ===================== breadth ===================== -->
+  <div class="card">
+    <h3>Signal Breadth <span class="grow"></span>
+      <a class="muted" href="{{ url_for('index') }}">watch list →</a></h3>
+    {% if breadth.total %}
+    <div class="grid g2" style="gap:10px">
+      <div class="stat"><span class="k">Bullish</span>
+        <span class="v pos">{{ '%.0f%%' % breadth.bull_pct }}</span>
+        <span class="s">of {{ breadth.total }} tracked symbols</span></div>
+      <div class="stat"><span class="k">Bearish</span>
+        <span class="v neg">{{ '%.0f%%' % breadth.bear_pct }}</span>
+        <span class="s">Buy &amp; Sell families</span></div>
+    </div>
+    <div class="meter" style="height:9px; margin-top:12px">
+      {% set order = [('STRONG BUY','--green-dark'),('BUY','--green'),
+                      ('HOLD','--orange'),('SELL','--red'),('STRONG SELL','--red-dark')] %}
+      {% for sig, var in order %}{% if breadth.counts[sig] %}
+      <i style="width: {{ (100 * breadth.counts[sig] / breadth.total)|round(1) }}%;
+                background: var({{ var }})"
+         title="{{ breadth.counts[sig] }} × {{ sig.title() }}"></i>
+      {% endif %}{% endfor %}
+    </div>
+    <table style="margin-top:12px; border:none">
+      <tbody>
+      {% for sig, var in order %}
+      <tr><td style="text-align:left; border:none">
+            <span class="orbcell"><span class="orb {{ orbmap[sig] }}"></span>
+              {{ sig.title() }}</span></td>
+          <td class="num" style="border:none">{{ breadth.counts[sig] }}</td>
+          <td style="border:none; width:55%">
+            <div class="meter"><i style="width: {{ (100 * breadth.counts[sig] / breadth.total)|round(1) }}%;
+                 background: var({{ var }})"></i></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty">Nothing tracked yet —
+      <a href="{{ url_for('index') }}">add symbols →</a></div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ===================== sector strength ===================== -->
+<div class="card" style="margin-bottom:12px">
+  <h3>Sector Strength <span class="grow"></span>
+    <span class="muted">SPDR sector ETFs · ranked by today's move</span></h3>
+  <div id="sectorBody"><div class="skel" style="height:150px"></div></div>
+</div>
+
+<!-- ===================== forex ===================== -->
+<div class="card" style="margin-bottom:12px">
+  <h3>Forex — Major Pairs <span class="grow"></span>
+    <span id="fxSource" class="src delayed">SOURCE…</span></h3>
+  <div id="forexBody"><div class="skel" style="height:150px"></div></div>
+</div>
+
+<!-- ===================== crypto ===================== -->
+<div class="card" style="margin-bottom:12px">
+  <h3>Crypto <span class="grow"></span>
+    <span id="cryptoSource" class="src delayed">SOURCE…</span></h3>
+  <div id="cryptoBody"><div class="skel" style="height:150px"></div></div>
+</div>
+
+<div class="grid g2" style="margin-bottom:12px">
+  <!-- ===================== movers ===================== -->
+  <div class="card">
+    <h3>Top Movers <span class="grow"></span><span class="muted">your symbols, today</span></h3>
+    {% if movers %}
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Symbol</th><th>Last</th><th>Day</th><th>Signal</th>
+        <th title="Free-indicator agreement with the signal">Conf.</th></tr></thead>
+      <tbody>
+      {% for m in movers %}
+        <tr>
+          <td class="sym"><a href="{{ url_for('screener', symbol=m['symbol']) }}"
+                             style="text-decoration:none">{{ m['symbol'] }}</a></td>
+          <td class="num">{{ '%.2f' % m['price'] if m['price'] is not none else '—' }}</td>
+          <td class="num {{ 'pos' if m['day_change_pct'] >= 0 else 'neg' }}">
+            {{ '%+.2f%%' % m['day_change_pct'] }}</td>
+          <td><span class="orbcell"><span class="orb {{ orbmap.get(m['signal'], 'gray') }}"></span>
+            {{ (m['signal'] or '—').title() }}</span></td>
+          <td class="num">{{ '%.0f%%' % m['confidence'] if m['confidence'] is not none else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="empty">No day-change data yet — hit Refresh All Signals.</div>
+    {% endif %}
+  </div>
+
+  <!-- ===================== recent alerts ===================== -->
+  <div class="card">
+    <h3>Recent Alerts
+      {% if unread %}<span class="unread-pill">{{ unread }} new</span>{% endif %}
+      <span class="grow"></span>
+      <a class="muted" href="{{ url_for('alerts_page') }}">all alerts →</a></h3>
+    {% if recent %}
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Time</th><th>Symbol</th><th>Source</th><th>Change</th>
+        <th>Price</th></tr></thead>
+      <tbody>
+      {% for a in recent %}
+        <tr class="{{ 'unread' if not a['read'] }}">
+          <td class="muted">{{ a['created_at'] }}</td>
+          <td class="sym">{{ a['symbol'] }}</td>
+          <td><a href="{{ url_for('alerts_page', src=a['source']) }}"
+                 style="text-decoration:none"
+                 title="{{ 'You hold this — Portfolio alert rules apply'
+                           if a['source'] == 'portfolio'
+                           else 'Watched, not held — Watch list alert rules apply' }}">
+            <span class="src {{ 'rt' if a['source'] == 'portfolio' else 'delayed' }}">
+              {{ a['source_label'] }}</span></a></td>
+          <td>
+            <span class="orbcell"><span class="orb {{ orbmap.get(a['from_signal'], 'gray') }}"></span>
+              {{ a['from_signal'].title() }}</span>
+            <span class="arrow">&#10142;</span>
+            <span class="orbcell"><span class="orb {{ orbmap.get(a['to_signal'], 'gray') }}"></span>
+              {{ a['to_signal'].title() }}</span>
+          </td>
+          <td class="num">{{ '%.2f' % a['price'] if a['price'] else '' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="empty">No signal changes recorded yet.</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ===================== watch list preview ===================== -->
+<div class="card">
+  <h3>Watch List <span class="grow"></span>
+    <a class="muted" href="{{ url_for('index') }}">full list →</a></h3>
+  {% if watched %}
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Symbol</th><th>Name</th><th>Last</th><th>Day</th>
+      <th>Signal</th><th>Since</th><th>% Since Signal</th><th>Conf.</th></tr></thead>
+    <tbody>
+    {% for r in watched %}
+      <tr>
+        <td class="sym"><a href="{{ url_for('screener', symbol=r['symbol']) }}"
+                           style="text-decoration:none">{{ r['symbol'] }}</a></td>
+        <td class="name">{{ r['name'] or '' }}</td>
+        <td class="num">{{ '%.2f' % r['price'] if r['price'] is not none else '—' }}</td>
+        <td class="num {{ 'pos' if (r['day_change_pct'] or 0) >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % r['day_change_pct'] if r['day_change_pct'] is not none else '—' }}</td>
+        <td>{% if r['signal'] %}<span class="orbcell">
+            <span class="orb {{ orbmap.get(r['signal'], 'gray') }}"></span>
+            {{ r['signal'].title() }}</span>{% else %}<span class="muted">pending</span>{% endif %}</td>
+        <td class="muted">{{ r['signal_since'] or '' }}</td>
+        <td class="num {{ 'pos' if (r['change_pct'] or 0) >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % r['change_pct'] if r['change_pct'] is not none else '—' }}</td>
+        <td class="num">{{ '%.0f%%' % r['confidence'] if r['confidence'] is not none else '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="empty">Watch list is empty —
+    <a href="{{ url_for('index') }}">add a symbol →</a></div>
+  {% endif %}
+</div>
+{% endblock %}
+
+<!-- ===================== right rail: quick actions ===================== -->
+{% block rail %}
+<aside class="rail">
+  <div class="card" style="margin-bottom:12px">
+    <h3>Quick Actions</h3>
+    <form method="post" action="{{ url_for('add_symbol') }}"
+          style="display:flex; gap:6px; margin-bottom:9px">
+      <input type="text" name="symbol" class="sym-input" placeholder="Add symbol"
+             required pattern="{{ symbol_pattern }}" style="flex:1; width:auto">
+      <button type="submit" title="Add to watch list">&#10133;</button>
+    </form>
+    <form method="get" action="{{ url_for('screener') }}"
+          style="display:flex; gap:6px; margin-bottom:9px">
+      <input type="text" name="symbol" class="sym-input" placeholder="Chart symbol"
+             required pattern="{{ symbol_pattern }}" style="flex:1; width:auto">
+      <button type="submit" class="secondary" title="Open in the chart">&#9650;</button>
+    </form>
+    <div style="display:flex; gap:6px; flex-wrap:wrap">
+      <a class="iconbtn" href="{{ url_for('alerts_page') }}">Alert rules</a>
+      <a class="iconbtn" href="{{ url_for('portfolio') }}">Add holding</a>
+    </div>
+    <form method="post" action="{{ url_for('refresh_all_route') }}" style="margin-top:9px">
+      <button type="submit" class="secondary" style="width:100%">&#8635; Refresh all signals</button>
+    </form>
+  </div>
+
+  <div class="card" style="margin-bottom:12px">
+    <h3>Watch Notes</h3>
+    <form method="post" action="{{ url_for('add_note') }}">
+      <input type="text" name="symbol" class="sym-input" placeholder="Symbol (optional)"
+             style="width:100%; margin-bottom:6px">
+      <textarea name="body" rows="2" required placeholder="Why you're watching it…"
+                style="width:100%; resize:vertical"></textarea>
+      <button type="submit" class="secondary" style="width:100%; margin-top:6px">Save note</button>
+    </form>
+    {% if notes %}
+    <div style="margin-top:11px; display:flex; flex-direction:column; gap:8px">
+      {% for n in notes %}
+      <div style="border-left:2px solid var(--accent); padding:2px 0 2px 8px">
+        <div style="display:flex; gap:6px; align-items:baseline">
+          {% if n['symbol'] %}<b>{{ n['symbol'] }}</b>{% endif %}
+          <span class="muted">{{ n['created_at'] }}</span>
+          <span class="grow"></span>
+          <form method="post" action="{{ url_for('remove_note', note_id=n['id']) }}"
+                style="margin:0"><button class="icon" title="Delete note">&#10005;</button></form>
+        </div>
+        <div style="font-size:11.5px">{{ n['body'] }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>Data Sources</h3>
+    <div class="muted" style="line-height:1.7; display:flex; flex-direction:column; gap:7px">
+      <div>Daily bars — <b>Yahoo Finance</b> (free) — stocks, ETFs, FX, crypto</div>
+      <div>Crypto spot — <b>Coinbase public API</b> (free, keyless, 24/7)</div>
+      <div>Signals — <b>WTA engine</b>, computed locally</div>
+      <div>Confirmation — RSI, MACD, SMA 50/200, ADX, Stochastic, Bollinger,
+        52-week range</div>
+      <div>Real-time quotes — IBKR / Schwab when reachable, otherwise rows are
+        labelled <span class="src delayed">DELAYED</span></div>
+    </div>
+  </div>
+</aside>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const fmt = (v, d = 2) => (v === null || v === undefined) ? '—' : v.toFixed(d);
+const cls = v => (v === null || v === undefined) ? '' : (v >= 0 ? 'pos' : 'neg');
+
+function orbFor(sig) { return SIG_ORB[sig] || 'gray'; }
+
+function signalPill(sig) {
+  return `<span class="orbcell"><span class="orb ${orbFor(sig)}"></span>${(sig || '—')}</span>`;
+}
+
+// base.html calls this once /api/dashboard resolves.
+window.onMarketData = function (d) {
+  // ---- hero
+  document.getElementById('heroAsOf').textContent =
+    d.generated_at ? ('as of ' + d.generated_at + (d.stale ? ' · stale' : '')) : 'unavailable';
+
+  const bm = d.benchmark;
+  const hero = document.getElementById('heroSignal');
+  if (bm && bm.signal) {
+    const color = cssv(SIG_VAR[bm.signal] || '--text-soft');
+    hero.innerHTML =
+      `<span class="orb ${orbFor(bm.signal)}" style="width:34px;height:34px"></span>
+       <div>
+         <div style="font-size:30px;font-weight:800;line-height:1.05;color:${color}">${bm.signal}</div>
+         <div class="muted">${bm.symbol} · ${bm.name} · ${bm.trend} since ${bm.signal_since}
+           (${bm.change_since_signal_pct >= 0 ? '+' : ''}${fmt(bm.change_since_signal_pct)}% since)</div>
+       </div>`;
+    document.getElementById('hSpy').textContent = fmt(bm.price);
+    const chg = document.getElementById('hSpyChg');
+    chg.textContent = pct(bm.day_change_pct);
+    chg.className = 's ' + cls(bm.day_change_pct);
+
+    document.getElementById('hConf').textContent =
+      bm.confidence === null || bm.confidence === undefined ? '—' : Math.round(bm.confidence) + '%';
+    document.getElementById('hConfNote').textContent =
+      bm.verdict ? bm.verdict + ' · ' + (bm.checks || []).length + ' indicators' : 'free indicators';
+
+    const meter = document.getElementById('heroMeter');
+    const bull = bm.bull_score === null || bm.bull_score === undefined ? 0 : bm.bull_score;
+    meter.children[0].style.width = bull + '%';
+    meter.children[1].style.width = (100 - bull) + '%';
+    meter.title = `${bull.toFixed(0)}% of indicator weight is bullish`;
+  } else {
+    hero.innerHTML = '<span class="muted">Market data unavailable — check the connection and refresh.</span>';
+  }
+
+  if (d.vix && d.vix.price !== null && d.vix.price !== undefined) {
+    document.getElementById('hVix').textContent = fmt(d.vix.price);
+    const v = document.getElementById('hVixChg');
+    v.textContent = pct(d.vix.day_change_pct);
+    // A rising VIX is risk-off, so the color convention is inverted here.
+    v.className = 's ' + ((d.vix.day_change_pct || 0) >= 0 ? 'neg' : 'pos');
+  }
+  if (d.risk) {
+    document.getElementById('hRisk').textContent = d.risk.level;
+    document.getElementById('hRiskNote').textContent = d.risk.note || '';
+  }
+
+  // ---- index cards
+  const cards = (d.indices || []).map(r => `
+    <div class="card">
+      <h3>${r.symbol} <span class="grow"></span><span class="muted">${r.name}</span></h3>
+      <div style="display:flex; align-items:baseline; gap:9px">
+        <span class="stat"><span class="v">${fmt(r.price)}</span></span>
+        <span class="${cls(r.day_change_pct)}">${pct(r.day_change_pct)}</span>
+      </div>
+      <div style="margin-top:9px">${signalPill(r.signal)}</div>
+      <div class="muted" style="margin-top:8px; display:flex; gap:10px; flex-wrap:wrap">
+        <span title="1-month return">1M ${pct(r.change_1m)}</span>
+        <span title="3-month return">3M ${pct(r.change_3m)}</span>
+        <span title="Relative Strength Index (14)">RSI ${fmt(r.rsi, 0)}</span>
+        <span title="Average Directional Index (14) — trend strength">ADX ${fmt(r.adx, 0)}</span>
+      </div>
+    </div>`).join('');
+  if (cards) document.getElementById('indexCards').innerHTML = cards;
+
+  // ---- sector strength
+  const s = d.sectors || [];
+  if (!s.length) {
+    document.getElementById('sectorBody').innerHTML =
+      '<div class="empty">Sector data unavailable.</div>';
+    return;
+  }
+  const span = Math.max(...s.map(r => Math.abs(r.change_1m || 0)), 1);
+  const rows = s.map(r => {
+    const w = Math.abs(r.change_1m || 0) / span * 100;
+    const up = (r.change_1m || 0) >= 0;
+    return `<tr>
+      <td class="sym"><a href="/screener?symbol=${r.symbol}" style="text-decoration:none">${r.symbol}</a></td>
+      <td class="name">${r.name}</td>
+      <td>${signalPill(r.signal)}</td>
+      <td class="num ${cls(r.day_change_pct)}">${pct(r.day_change_pct)}</td>
+      <td class="num ${cls(r.change_1m)}">${pct(r.change_1m)}</td>
+      <td class="num ${cls(r.change_3m)}">${pct(r.change_3m)}</td>
+      <td style="width:26%">
+        <div style="display:flex; justify-content:${up ? 'flex-start' : 'flex-end'}">
+          <div class="meter" style="width:${w}%; min-width:2px">
+            <i style="width:100%; background:var(${up ? '--green' : '--red'})"></i>
+          </div>
+        </div></td>
+      <td class="num" title="Free-indicator agreement with the WTA signal">
+        ${r.confidence === null || r.confidence === undefined ? '—' : Math.round(r.confidence) + '%'}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('sectorBody').innerHTML = `
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>ETF</th><th>Sector</th><th>Signal</th><th>Day</th>
+        <th>1M</th><th>3M</th><th>1M strength</th><th>Conf.</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="muted" style="margin-top:8px">
+      ${d.sector_bull_share === null || d.sector_bull_share === undefined ? '' :
+        Math.round(d.sector_bull_share) + '% of sectors carry a Buy-family WTA signal.'}
+    </div>`;
+
+  renderForex(d);
+  renderCrypto(d);
+};
+
+// FX and crypto quote in very different magnitudes (157.40 vs 0.0700), so the
+// precision follows the price rather than a fixed setting.
+function priceStr(v) {
+  if (v === null || v === undefined) return '—';
+  if (v >= 100) return v.toFixed(2);
+  if (v >= 1) return v.toFixed(4);
+  return v.toFixed(5);
+}
+const srcBadge = r => r.live
+  ? `<span class="src rt" title="${r.source}">LIVE</span>`
+  : `<span class="src delayed" title="${r.source} — may be up to ~15 min old">DELAYED</span>`;
+const confStr = v => (v === null || v === undefined) ? '—' : Math.round(v) + '%';
+
+function renderForex(d) {
+  const fx = d.forex || [];
+  const badge = document.getElementById('fxSource');
+  badge.textContent = 'YAHOO FINANCE · FREE';
+  badge.title = (d.sources && d.sources.forex) || '';
+  if (!fx.length) {
+    document.getElementById('forexBody').innerHTML =
+      '<div class="empty">Forex data unavailable.</div>';
+    return;
+  }
+  const rows = fx.map(r => `<tr>
+    <td class="sym"><a href="/screener?symbol=${encodeURIComponent(r.symbol)}"
+        style="text-decoration:none">${r.symbol.replace('=X', '')}</a></td>
+    <td class="name">${r.name}</td>
+    <td class="num">${priceStr(r.price)}</td>
+    <td class="num ${cls(r.day_change_pct)}">${pct(r.day_change_pct)}</td>
+    <td>${signalPill(r.signal)}</td>
+    <td class="num ${cls(r.change_1m)}">${pct(r.change_1m)}</td>
+    <td class="num ${cls(r.change_3m)}">${pct(r.change_3m)}</td>
+    <td class="num" title="RSI(14)">${fmt(r.rsi, 0)}</td>
+    <td class="num" title="Free-indicator agreement with the WTA signal">${confStr(r.confidence)}</td>
+    <td>${srcBadge(r)}</td></tr>`).join('');
+
+  const dxy = d.dollar;
+  document.getElementById('forexBody').innerHTML = `
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Pair</th><th>Name</th><th>Price</th><th>Day</th><th>Signal</th>
+        <th>1M</th><th>3M</th><th>RSI</th><th>Conf.</th><th>Data</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="muted" style="margin-top:8px">
+      Daily OHLC from Yahoo Finance (free, no key) — FX has no exchange volume,
+      so the volume check is skipped in the confirmation score.
+      ${dxy && dxy.signal ? `Dollar index is <b>${dxy.signal}</b>
+        (${pct(dxy.day_change_pct)} today) — a stronger dollar generally
+        pressures USD-quoted pairs and risk assets.` : ''}
+    </div>`;
+}
+
+function renderCrypto(d) {
+  const cx = d.crypto || [];
+  const badge = document.getElementById('cryptoSource');
+  const s = d.sources || {};
+  if (s.crypto_live_count) {
+    badge.className = 'src rt';
+    badge.textContent = `COINBASE LIVE · ${s.crypto_live_count}/${s.crypto_total}`;
+    badge.title = s.crypto;
+  } else {
+    badge.className = 'src delayed';
+    badge.textContent = 'YAHOO FINANCE · FREE';
+    badge.title = s.crypto || '';
+  }
+  if (!cx.length) {
+    document.getElementById('cryptoBody').innerHTML =
+      '<div class="empty">Crypto data unavailable.</div>';
+    return;
+  }
+  const rows = cx.map(r => `<tr>
+    <td class="sym"><a href="/screener?symbol=${encodeURIComponent(r.symbol)}"
+        style="text-decoration:none">${r.symbol.replace('-USD', '')}</a></td>
+    <td class="name">${r.name}</td>
+    <td class="num">${priceStr(r.price)}</td>
+    <td class="num ${cls(r.day_change_pct)}">${pct(r.day_change_pct)}</td>
+    <td>${signalPill(r.signal)}</td>
+    <td class="num ${cls(r.change_1m)}">${pct(r.change_1m)}</td>
+    <td class="num ${cls(r.change_3m)}">${pct(r.change_3m)}</td>
+    <td class="num" title="RSI(14)">${fmt(r.rsi, 0)}</td>
+    <td class="num" title="Free-indicator agreement with the WTA signal">${confStr(r.confidence)}</td>
+    <td>${srcBadge(r)}</td></tr>`).join('');
+
+  const bull = cx.filter(r => r.signal && r.signal.includes('BUY')).length;
+  document.getElementById('cryptoBody').innerHTML = `
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Coin</th><th>Name</th><th>Price</th><th>Day</th><th>Signal</th>
+        <th>1M</th><th>3M</th><th>RSI</th><th>Conf.</th><th>Data</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="muted" style="margin-top:8px">
+      Spot from the <b>Coinbase Exchange public API</b> (free, keyless) patched
+      into today's bar before the signal is computed; daily history from Yahoo
+      Finance. ${bull} of ${cx.length} coins carry a Buy-family WTA signal.
+      Crypto trades 24/7, so these stay live outside equity hours.
+    </div>`;
+}
+</script>
+{% endblock %}

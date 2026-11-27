@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% set orbmap = {'STRONG BUY':'dgreen','BUY':'green','HOLD':'orange',
+                 'SELL':'red','STRONG SELL':'dred'} %}
+
+{% block title %}Alerts — Premium Market Dashboard{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:14px">
+  <h3>Email alert rules <span class="grow"></span>
+    <span class="muted">which signal changes reach your inbox</span></h3>
+  <form method="post" action="{{ url_for('alerts_rules') }}">
+    <div class="grid g2" style="gap:14px; margin-top:8px">
+      {% for r in rules %}
+      <div>
+        <label style="display:flex; align-items:center; gap:8px;
+                      font-size:12.5px; font-weight:700">
+          <input type="checkbox" name="on_{{ r.key }}" value="1"
+                 {{ 'checked' if r.on }}>
+          {{ r.label }} alerts
+          <span class="src {{ 'rt' if r.on else 'delayed' }}">{{ 'ON' if r.on else 'OFF' }}</span>
+        </label>
+        <div class="muted" style="margin:4px 0 8px">{{ r.blurb }}</div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+                    margin:0 0 8px">
+          <span style="font-size:11.5px; font-weight:700">Delivery</span>
+          {% for m in modes %}
+          <label style="display:flex; align-items:center; gap:5px;
+                        font-size:11.5px; white-space:nowrap"
+                 title="{{ m.blurb }}">
+            <input type="radio" name="mode_{{ r.key }}" value="{{ m.key }}"
+                   {{ 'checked' if r.mode == m.key }}>
+            {{ m.label }}
+          </label>
+          {% endfor %}
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px 14px">
+          {% for key, label in transitions %}
+          <label style="display:flex; align-items:center; gap:5px;
+                        font-size:11.5px; white-space:nowrap">
+            <input type="checkbox" name="tx_{{ r.key }}" value="{{ key }}"
+                   {{ 'checked' if key in r.tx }}>
+            {{ label }}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div style="margin-top:12px; display:flex; align-items:center;
+                gap:8px; flex-wrap:wrap">
+      <label style="font-size:12px; font-weight:700">Mute repeats for</label>
+      <input type="number" name="window" min="0" max="1440" step="5"
+             value="{{ window }}" style="width:74px; padding:5px 8px;
+             font-size:12px; border:1px solid var(--line);
+             border-radius:var(--radius); background:transparent;
+             color:var(--text)">
+      <span class="muted" style="font-size:11.5px; max-width:640px">
+        minutes (0 = never mute). This mutes only a <b>return to a signal
+        already emailed</b> for that symbol inside the window &mdash; an
+        oscillation. A move somewhere <b>new</b> always emails immediately,
+        however soon it happens, so a real reversal is never delayed. That is
+        why a longer window is safe here, unlike a plain cooldown.
+        <br>Measured on HPQ260918C30, which flapped Hold/Strong&nbsp;Buy six
+        times on 27 Aug: its repeats were 47&ndash;78 minutes apart, so 30 and
+        45 minutes changed nothing, 60 gave 4 emails, and <b>90 gave 2</b>
+        &mdash; one for each direction. Hence the default.
+      </span>
+    </div>
+    <div style="margin-top:12px; display:flex; align-items:center;
+                gap:8px; flex-wrap:wrap">
+      <label style="font-size:12px; font-weight:700">Send the daily digest at</label>
+      <input type="time" name="digest_time" value="{{ digest_time }}"
+             style="width:104px; padding:5px 8px; font-size:12px;
+             border:1px solid var(--line); border-radius:var(--radius);
+             background:transparent; color:var(--text)">
+      <span class="muted" style="font-size:11.5px; max-width:640px">
+        New York time, on the first refresh at or after it &mdash; so it lands
+        within {{ refresh_minutes }} minutes of the hour you pick, not to the
+        second. Only lists set to <b>Daily digest</b> appear in it; a list on
+        <b>Immediate</b> keeps mailing each change as it happens. Per-symbol
+        mutes and the transition filters above apply to both the same way.
+        {% if digest_last %}<br>Last digest sent <b>{{ digest_last }}</b>.
+        {% else %}<br>No digest sent yet.{% endif %}
+      </span>
+    </div>
+    <div style="margin-top:10px; display:flex; align-items:center; gap:12px">
+      <button class="btn">Save alert rules</button>
+      <span class="muted">Unticking a list&rsquo;s master switch silences its
+        emails without touching the other. Per-symbol switches on the Watch
+        List and Portfolio still override both.</span>
+    </div>
+  </form>
+  <form method="post" action="{{ url_for('alerts_digest_send') }}"
+        style="margin:10px 0 0; display:flex; align-items:center; gap:12px">
+    <button class="secondary">Send digest now</button>
+    <span class="muted">Sends everything the Daily lists have seen since the
+      last digest, and counts as today&rsquo;s &mdash; the scheduled one will
+      not follow it.</span>
+  </form>
+</div>
+<h2 class="page-title">Alerts</h2>
+<p class="page-sub">{{ alerts|length }} alert{{ 's' if alerts|length != 1 }} shown{% if hidden %},
+  {{ hidden }} hidden by the transition filter{% endif %}{% if class_hidden %},
+  {{ class_hidden }} in other asset classes{% endif %} · every Buy/Hold/Sell
+  transition on any tracked symbol is logged here and emailed.</p>
+
+<div class="pills">
+  <span class="muted" style="align-self:center; margin-right:2px">Source</span>
+  <a class="pill {{ 'on' if src == 'all' }}"
+     href="{{ url_for('alerts_page', cls=selected if selected != 'all' else None) }}"
+     title="Both lists">All <b>{{ source_counts['all'] }}</b></a>
+  {% for s in sources %}
+  <a class="pill {{ 'on' if src == s.key }}{{ ' empty' if not source_counts[s.key] }}"
+     href="{{ url_for('alerts_page', src=s.key,
+                      cls=selected if selected != 'all' else None) }}"
+     title="{{ s.blurb }}">{{ s.label }} <b>{{ source_counts[s.key] }}</b></a>
+  {% endfor %}
+</div>
+
+<div class="pills">
+  <span class="muted" style="align-self:center; margin-right:2px">Class</span>
+  <a class="pill {{ 'on' if selected == 'all' }}"
+     href="{{ url_for('alerts_page', src=src if src != 'all' else None) }}">All
+     <b>{{ source_counts['all'] if src == 'all' else source_counts[src] }}</b></a>
+  {% for f in filters %}
+  <a class="pill {{ 'on' if selected == f.key }}{{ ' empty' if not f.count }}"
+     href="{{ url_for('alerts_page', cls=f.key,
+                      src=src if src != 'all' else None) }}"
+     title="{{ f.count }} {{ f.label|lower }} alert{{ 's' if f.count != 1 }}">
+    {{ f.label }} <b>{{ f.count }}</b></a>
+  {% endfor %}
+</div>
+
+<div class="sec-title">Alert Filter</div>
+<form method="post" action="{{ url_for('set_alert_filter') }}"
+      style="border:1px solid var(--tab-border); border-radius:var(--radius);
+             padding:10px 12px; margin-bottom:16px">
+  <div style="display:flex; gap:14px 20px; flex-wrap:wrap; margin-bottom:10px">
+    {% for key, label in transitions %}
+    <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer">
+      <input type="checkbox" name="transition" value="{{ key }}"
+             {{ 'checked' if key in enabled }}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;
+              border-top:1px solid var(--grid); padding-top:9px">
+    <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer">
+      <input type="checkbox" name="apply_email" {{ 'checked' if apply_email }}>
+      <span>Also apply this filter to <b>email alerts</b>
+        <span class="muted">(off = every change is still emailed; this only
+          filters what you see here)</span></span>
+    </label>
+    <div class="spacer"></div>
+    <button type="submit">Apply Filter</button>
+    <button type="button" class="secondary"
+            onclick="this.closest('form').querySelectorAll('input[name=transition]')
+                     .forEach(c => c.checked = true)">Select all</button>
+    <button type="button" class="secondary"
+            onclick="this.closest('form').querySelectorAll('input[name=transition]')
+                     .forEach(c => c.checked = false)">Clear all</button>
+  </div>
+  <div class="muted" style="margin-top:8px">
+    Strong Buy counts as Buy and Strong Sell counts as Sell, so “Buy → Hold”
+    also catches Strong Buy → Hold. Use the last two boxes for moves inside a
+    family (e.g. Buy strengthening to Strong Buy).
+  </div>
+</form>
+
+<script>
+// Remember whether each section was left open. The defaults above are chosen
+// on urgency — a live exit signal or a contract inside two days opens itself —
+// but once you have decided about a section, that decision should stick.
+// Wrapped because storage throws outright in some privacy modes.
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('details.sec[id]').forEach(d => {
+    const key = 'sec:' + d.id;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved !== null) d.open = saved === '1';
+    } catch (e) { /* no storage: keep the urgency default */ }
+    d.addEventListener('toggle', () => {
+      try { localStorage.setItem(key, d.open ? '1' : '0'); } catch (e) {}
+    });
+  });
+});
+</script>
+
+{% if position_alerts %}
+{% set n_exit = position_alerts | selectattr('kind', 'equalto', 'exit') | list | length %}
+<details class="sec" id="secPosition" {{ 'open' if n_exit }}>
+  <summary>Position Alerts
+    <span class="count">{{ position_alerts | length }} shown
+      {%- if n_exit %} &middot; {{ n_exit }} exit signal{{ '' if n_exit == 1 else 's' }}{% endif %}</span>
+  </summary>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Fired</th><th>Symbol</th><th>What</th><th>Detail</th>
+    <th>Positions</th><th>Unrealised</th></tr></thead>
+  <tbody>
+  {% for a in position_alerts %}
+    <tr>
+      <td class="muted">{{ a['created_at'] }}</td>
+      <td class="sym"><a href="{{ url_for('screener', symbol=a['symbol']) }}"
+                         style="text-decoration:none">{{ a['symbol'] }}</a></td>
+      <td>{% if a['kind'] == 'exit' %}
+            <span class="src" style="color:var(--red-dark);
+                  border-color:var(--red-dark)"
+                  title="This symbol left the buy family, and you hold it —
+                         directly or through contracts on it.">EXIT SIGNAL</span>
+          {% else %}
+            <span class="src delayed"
+                  title="This contract expires before a typical signal on its
+                         underlying has finished running, so an exit signal
+                         cannot reach it in time. Arithmetic, not a
+                         forecast.">TOO SHORT TO WAIT</span>
+          {% endif %}</td>
+      <td class="muted">{{ a['detail'] }}</td>
+      <td class="num">{{ a['positions'] if a['positions'] is not none else '' }}</td>
+      <td class="num {{ 'pos' if (a['gain'] or 0) >= 0 else 'neg' }}">
+        {{ '{:+,.2f}'.format(a['gain']) if a['gain'] is not none else '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="muted" style="margin:8px 0 18px">
+  One email per underlying, not per position &mdash; a symbol carrying twelve
+  contracts would otherwise send twelve. <b>Buy&nbsp;&rarr;&nbsp;Sell only</b>:
+  a trend engine passes through Hold constantly on its way somewhere, so
+  treating Hold as an exit would fire on noise.
+</div>
+</details>
+{% endif %}
+
+{% if payoffs %}
+{% set n_ranked = payoffs | selectattr('enough') | list | length %}
+<details class="sec" id="secPayoffs">
+  <summary>What each transition has been worth
+    <span class="count">{{ payoffs | length }} measured
+      &middot; {{ n_ranked if n_ranked else 'none' }} with enough samples to rank on</span>
+  </summary>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Transition</th><th>Horizon</th><th>Samples</th>
+    <th title="Return in the direction the alert implied, so a Sell that fell
+               counts as positive">Median</th>
+    <th>Mean</th><th>Right</th><th>Best</th><th>Worst</th></tr></thead>
+  <tbody>
+  {% for p in payoffs %}
+    <tr {% if not p['enough'] %}style="opacity:.6"{% endif %}>
+      <td class="sym">{{ p['transition'].replace('>', ' &rarr; ')|safe }}</td>
+      <td class="num">+{{ p['horizon'] }} bars</td>
+      <td class="num" title="{{ p['n'] }} alerts over {{ p['n_days'] }}
+             independent symbol-days. Two alerts on one symbol on one day share
+             an entry bar, so they are one observation, not two.">
+        {{ p['n_days'] }}{% if p['n'] != p['n_days'] %}
+        <span class="muted">of {{ p['n'] }}</span>{% endif %}
+        {%- if not p['enough'] %}
+        <span class="src delayed" style="margin-left:6px"
+              title="Fewer than {{ payoff_min }} independent symbol-days. The
+                     numbers on this row are shown, but they are not yet
+                     evidence of anything.">TOO FEW</span>{% endif %}</td>
+      <td class="num {{ 'pos' if p['median'] >= 0 else 'neg' }}">
+        {{ '%+.2f%%' % p['median'] }}</td>
+      <td class="num {{ 'pos' if p['mean'] >= 0 else 'neg' }}">
+        {{ '%+.2f%%' % p['mean'] }}</td>
+      <td class="num">{{ '%.0f%%' % p['win_rate'] }}</td>
+      <td class="num pos">{{ '%+.1f%%' % p['best'] }}</td>
+      <td class="num neg">{{ '%+.1f%%' % p['worst'] }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="muted" style="margin:8px 0 18px">
+  Every alert is scored on its reference symbol&rsquo;s forward return &mdash;
+  the underlying, for an option alert. Entry is the close of the first bar
+  <b>on or after</b> the alert, so no number here is a price that existed
+  before it fired. Returns are signed toward the alert: a Sell that fell counts
+  as a win. <b>Hold destinations are recorded but never scored</b> &mdash;
+  &ldquo;right&rdquo; needs a direction and Hold implies none.
+  <br><br>
+  Rows are dimmed until a transition has <b>{{ payoff_min }} independent
+  symbol-days</b>. Below that the number is not evidence: the Hit rate work
+  showed how easily small samples clear a high bar by chance, and the same
+  arithmetic applies here. Turn transitions off on measurement, not on a run of
+  three.
+</div>
+</details>
+{% endif %}
+
+{% if expiry_alerts %}
+{% set n_urgent = expiry_alerts | rejectattr('dte', 'none')
+                                | selectattr('dte', 'le', 2) | list | length %}
+<details class="sec" id="secExpiry" {{ 'open' if n_urgent }}>
+  <summary>Option Expiry Alerts
+    <span class="count">{{ expiry_alerts | length }} shown
+      {%- if n_urgent %} &middot; {{ n_urgent }} inside 2 days{% endif %}</span>
+  </summary>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Fired</th><th>Symbol</th><th>Warning</th>
+    <th title="Days left when the warning fired">Days left</th>
+    <th title="Against the underlying's price at the time. Blank where the
+               underlying was not quotable.">Moneyness</th></tr></thead>
+  <tbody>
+  {% for e in expiry_alerts %}
+    <tr>
+      <td class="muted">{{ e['created_at'] }}</td>
+      <td class="sym"><a href="{{ url_for('screener', symbol=e['symbol']) }}"
+                         style="text-decoration:none">{{ e['symbol'] }}</a></td>
+      <td>{{ e['rung'] }}-day warning</td>
+      <td class="num">{{ e['dte'] }}</td>
+      <td>{% if e['moneyness'] == 'OTM' and e['dte'] is not none
+                and e['dte'] <= 5 %}<b style="color:var(--red-dark)"
+             title="Out of the money with days left — this is the shape of a
+                    total loss, not a drawdown.">OTM</b>
+          {%- else %}{{ e['moneyness'] or '—' }}{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="muted" style="margin:8px 0 18px">
+  Fired at 10, 5 and 2 days before expiry and on expiry morning, once per
+  contract per rung. Unlike a signal change, an expiry has no false positives
+  to filter &mdash; it is arithmetic on a fixed date. Turn these off under
+  <a href="{{ url_for('settings_page') }}">Settings</a>.
+</div>
+</details>
+{% endif %}
+
+<div class="sec-title">Signal Change Alerts
+  {% if unread %}<span class="unread-pill">{{ unread }} new</span>{% endif %}
+  <span class="spacer"></span>
+  {% if unread %}
+  <form method="post" action="{{ url_for('mark_alerts_read') }}" style="margin:0">
+    <button class="secondary" style="padding:3px 10px;font-size:11px">Mark all read</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if alerts %}
+<table>
+  <thead>
+    <tr><th>Time</th><th>Symbol</th><th>Source</th><th>Class</th>
+        <th>Signal Change</th><th>Price</th></tr>
+  </thead>
+  <tbody>
+  {% for a in alerts %}
+    <tr class="{{ 'unread' if not a['read'] }}">
+      <td class="muted">{{ a['created_at'] }}</td>
+      <td class="sym"><a href="{{ url_for('screener', symbol=a['symbol']) }}"
+                         style="text-decoration:none">{{ a['symbol'] }}</a></td>
+      <td><a href="{{ url_for('alerts_page', src=a['source']) }}"
+             style="text-decoration:none"
+             title="{{ 'You hold this — Portfolio alert rules apply'
+                       if a['source'] == 'portfolio'
+                       else 'Watched, not held — Watch list alert rules apply' }}">
+        <span class="src {{ 'rt' if a['source'] == 'portfolio' else 'delayed' }}">
+          {{ a['source_label'] }}</span></a></td>
+      <td class="cls"><a href="{{ url_for('alerts_page', cls=a['asset_class'],
+                                          src=src if src != 'all' else None) }}"
+                         style="text-decoration:none">{{ a['class_label'] }}</a></td>
+      <td>
+        <span class="orbcell"><span class="orb {{ orbmap.get(a['from_signal'], 'gray') }}"></span>
+          {{ a['from_signal'].title() }}</span>
+        <span class="arrow">&#10142;</span>
+        <span class="orbcell"><span class="orb {{ orbmap.get(a['to_signal'], 'gray') }}"></span>
+          {{ a['to_signal'].title() }}</span>
+      </td>
+      <td class="num">{{ '%.2f' % a['price'] if a['price'] else '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% elif class_hidden %}
+  <div class="empty">
+    No {{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}
+    alerts — <a href="{{ url_for('alerts_page') }}">show all
+    {{ total_alerts }}</a>.
+  </div>
+{% elif hidden %}
+  <div class="empty">All {{ hidden }} recorded alerts are hidden by the current
+    transition filter — tick more transitions above to see them.</div>
+{% else %}
+  <div class="empty">No signal changes yet. Every transition between Buy / Hold /
+    Sell states is logged here — for watch list symbols and holdings in any
+    asset class.</div>
+{% endif %}
+{% endblock %}

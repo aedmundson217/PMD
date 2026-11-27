@@ -1,0 +1,350 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% set orbmap = {'STRONG BUY':'dgreen','BUY':'green','HOLD':'orange',
+                 'SELL':'red','STRONG SELL':'dred'} %}
+
+{% block title %}Watch List — Premium Market Dashboard{% endblock %}
+
+{% block content %}
+<h2 class="page-title">Watch List</h2>
+<p class="page-sub">
+  <b>{{ current_watchlist.name }}</b> ·
+  {%- if selected == 'all' -%}
+    {{ total_rows }} symbol{{ 's' if total_rows != 1 }} tracked across every asset class on this list
+  {%- else -%}
+    {{ rows|length }} of {{ total_rows }} symbol{{ 's' if total_rows != 1 }},
+    filtered to {{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}
+  {%- endif %} · stocks, funds, futures, forex, crypto, indices, bonds and option contracts.</p>
+
+<div class="toolbar">
+  <form method="get" action="{{ url_for('index') }}">
+    <label for="wlSelect" class="muted"><b>List</b></label>
+    <select id="wlSelect" name="wl" onchange="this.form.submit()">
+      {% for wl in watchlists %}
+      <option value="{{ wl.id }}"{{ ' selected' if wl.id == current_watchlist_id else '' }}>{{ wl.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <noscript><button type="submit" class="secondary">Open</button></noscript>
+  </form>
+  <form method="post" action="{{ url_for('watchlists_create') }}">
+    <input type="text" name="name" placeholder="New watch list" maxlength="80" required>
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <button type="submit" class="secondary">&#10133; New</button>
+  </form>
+  <form method="post" action="{{ url_for('watchlists_rename', watchlist_id=current_watchlist_id) }}">
+    <input type="text" name="name" value="{{ current_watchlist.name }}" maxlength="80" required>
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <button type="submit" class="secondary">Rename</button>
+  </form>
+  <form method="post" action="{{ url_for('watchlists_delete', watchlist_id=current_watchlist_id) }}"
+        onsubmit="return confirm('Delete this watch list and every symbol on it?')">
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <button type="submit" class="danger"{{ ' disabled' if watchlists|length == 1 else '' }}>Delete</button>
+  </form>
+</div>
+
+<div class="pills">
+  <a class="pill {{ 'on' if selected == 'all' }}"
+     href="{{ url_for('index', wl=current_watchlist_id) }}">All <b>{{ total_rows }}</b></a>
+  {% for f in filters %}
+  <a class="pill {{ 'on' if selected == f.key }}{{ ' empty' if not f.count }}"
+     href="{{ url_for('index', wl=current_watchlist_id, cls=f.key) }}"
+     title="{{ f.count }} {{ f.label|lower }} symbol{{ 's' if f.count != 1 }} on the watch list">
+    {{ f.label }} <b>{{ f.count }}</b></a>
+  {% endfor %}
+</div>
+
+{% if delayed %}
+<div class="banner">&#9888; <b>{{ delayed }} of {{ rows|length }}</b> symbols are
+  priced with <b>delayed Yahoo data</b> (up to ~15 min behind) — no real-time
+  source responded on the last refresh. Start TWS / IB Gateway (or configure
+  Schwab API credentials) to get real-time quotes.</div>
+{% endif %}
+<div class="summary">
+  {% for sig in ['STRONG BUY','BUY','HOLD','SELL','STRONG SELL'] %}
+  <div class="chip"><span class="orb {{ orbmap[sig] }}"></span>
+    {{ sig.title() }} <b>{{ counts[sig] }}</b></div>
+  {% endfor %}
+</div>
+
+<div class="toolbar">
+  <form method="post" action="{{ url_for('add_symbol') }}">
+    <input type="hidden" name="wl" value="{{ current_watchlist_id }}">
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <input type="text" name="symbol" class="sym-input" list="symbolOptions"
+           placeholder="{{ symbol_example or 'Add symbol…' }}" required
+           pattern="{{ symbol_pattern }}"
+           title="{% if selected == 'all' %}Any symbol Yahoo Finance or Coinbase knows — the asset class is detected automatically.{% else %}{{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}: {{ symbol_hint }}. Any other symbol works too — it will be filed under its own class.{% endif %}">
+    <datalist id="symbolOptions">
+      {% for s in suggestions %}
+      <option value="{{ s.symbol }}"{% if s.name %} label="{{ s.name }}"{% endif %}></option>
+      {% endfor %}
+    </datalist>
+    <button type="submit">&#10133; Add to Watch List</button>
+  </form>
+  <form method="post" action="{{ url_for('import_watchlist') }}"
+        enctype="multipart/form-data"
+        title="Comma, pipe, tab or semicolon delimited. One symbol per line,
+               with an optional name in a second column.">
+    <input type="hidden" name="wl" value="{{ current_watchlist_id }}">
+    <input type="file" name="file" accept=".csv,.txt,.tsv,.psv" required>
+    <button type="submit" class="secondary">&#8679; Import Symbols</button>
+  </form>
+  <div class="spacer"></div>
+  <form method="post" action="{{ url_for('refresh_all_route') }}">
+    <button type="submit" class="secondary">&#8635; Refresh All Signals</button>
+  </form>
+</div>
+
+<div class="muted" style="margin:-4px 0 12px">
+  {% if selected == 'all' %}
+    <b>{{ suggestions|length }}</b> symbols suggested in the Symbol box — start
+    typing to filter. Any symbol Yahoo Finance or Coinbase knows works; the
+    asset class is detected for you.
+  {% else %}
+    {% set label = filters|selectattr('key','equalto',selected)|map(attribute='label')|first %}
+    <b>{{ suggestions|length }}</b> {{ label|lower }} symbol{{ 's' if suggestions|length != 1 }}
+    suggested in the Symbol box{% if symbol_example %} — {{ label }} look like
+    <b>{{ symbol_example }}</b> ({{ symbol_hint }}){% endif %}. The list is a
+    shortcut, not a limit: any other symbol still works and is filed under its
+    own class.
+  {% endif %}
+</div>
+
+{% if rows %}
+<div class="tbl-wrap">
+{% set extra = (1 if show_tr else 0) + 1 %}{# +1 for Alert #}
+{% macro alertcell(r) %}
+<td style="white-space:nowrap">
+  <form method="post"
+        action="{{ url_for('toggle_email_alerts', symbol=r['symbol']) }}"
+        style="margin:0">
+    {% if r['email_enabled'] %}
+      <button class="src rt" style="cursor:pointer"
+        title="Email alerts ON for {{ r['symbol'] }}
+               ({{ 'Portfolio rules — you hold it' if r['is_held']
+                   else 'Watch list rules' }}) — click to turn off">&#128276; ON</button>
+    {% else %}
+      <button class="src delayed" style="cursor:pointer"
+        title="Email alerts OFF for {{ r['symbol'] }} — click to turn on">&#128277; OFF</button>
+    {% endif %}
+  </form>
+</td>
+{% endmacro %}
+{# Declared outside the table: the row checkboxes point at it with form="…",
+   which lets them coexist with the per-row Remove forms. #}
+<form method="post" action="{{ url_for('remove_selected') }}" id="wlBulk">
+  <input type="hidden" name="wl" value="{{ current_watchlist_id }}">
+  <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+</form>
+{% set al_on = rows | selectattr('email_enabled') | list | length %}
+{% set al_off = rows | length - al_on %}
+<div class="bulkbar" style="margin-top:-2px">
+  <span class="muted"><b>Email alerts</b> &mdash;
+    <b class="pos">{{ al_on }} on</b> {% if al_off %}&middot; <b class="neg">{{ al_off }} off</b>{% endif %} of {{ rows | length }} symbol{{ '' if rows|length == 1 else 's' }} shown</span>
+  <form method="post" action="{{ url_for('toggle_all_email_alerts') }}"
+        style="margin:0">
+    <input type="hidden" name="scope" value="watchlist">
+    <input type="hidden" name="wl" value="{{ current_watchlist_id }}">
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <input type="hidden" name="on" value="{{ '0' if al_on else '1' }}">
+    <button class="btn" style="padding:4px 12px;font-size:11px">
+      {{ 'Turn all alerts OFF' if al_on else 'Turn all alerts ON' }}</button>
+  </form>
+  <span class="muted">&middot; applies to the {{ 'rows shown' if selected != 'all'
+    else 'whole list' }}. Which changes actually email is set on the
+    <a href="{{ url_for('alerts_page') }}">Alerts</a> tab.</span>
+</div>
+
+<div class="bulkbar">
+  {% if n_expired %}
+  <form method="post" action="{{ url_for('remove_expired') }}"
+        style="margin:0; display:inline"
+        onsubmit="return confirm('Remove {{ n_expired }} expired contract(s)? Only contracts past their expiry date are removed.')">
+    <input type="hidden" name="scope" value="watchlist">
+    <input type="hidden" name="wl" value="{{ current_watchlist_id }}">
+    <button class="btn" title="Only contracts past expiry are removed. Nothing
+            else in the list is touched. Do this once you have recorded how
+            they closed — the row is the only record here that they existed.">
+      &#9888; Remove expired ({{ n_expired }})</button>
+  </form>
+  {% endif %}
+  <button class="btn danger" id="wlDeleteBtn" form="wlBulk" disabled>
+    &#10005; Delete selected</button>
+  <span class="muted" id="wlCount">none selected</span>
+  <span class="muted">&middot; tick the box beside a row&rsquo;s
+    &#10005;, or the box in the header to take every row shown
+    {%- if selected != 'all' %} in <b>{{ filters | selectattr('key','equalto',selected)
+      | map(attribute='label') | first | default(selected) }}</b>{% endif %}.</span>
+</div>
+{% set near_earn = rows | selectattr('earnings') | selectattr('earnings.near')
+                        | list | length if show_earn else 0 %}
+{% if near_earn %}
+<div class="muted" style="margin-bottom:6px">
+  <span class="src delayed">ER&nbsp;<i>n</i>d</span> marks
+  {{ near_earn }} symbol{{ '' if near_earn == 1 else 's' }} reporting within
+  {{ 7 }} days. A signal is computed on price history alone &mdash; it knows
+  nothing about the report.
+</div>
+{% endif %}
+<table>
+  <thead>
+    <tr>
+      <th>Symbol</th><th>Name</th><th>Class</th>
+      <th title="The day you added this symbol to the watch list. Sortable —
+                 click to group the newest additions together.">Add Date</th>
+      <th>Last</th><th>Day %</th><th>Data</th>
+      <th>ST Trend</th><th>Signal</th>
+      <th>Signal Since</th><th>Price @ Signal</th><th>% Since Signal</th>
+      <th title="Free-indicator agreement with the WTA signal">Conf.</th>
+      {% if show_tr %}
+      <th title="How this symbol's past signals of the current type turned out:
+                 share that finished profitable, and the average result.
+                 Measured on closed historical episodes, not a backtest.">Hit rate</th>
+      {% endif %}
+      <th title="Email alerts for this symbol. Held symbols follow the
+                 Portfolio rules, watch-only symbols follow the Watch list
+                 rules — both set on the Alerts tab.">Alert</th>
+      <th>Updated</th>
+      <th style="text-align:right; white-space:nowrap"
+          title="Ticks every row shown. Nothing is removed until you press
+                 Delete selected.">Remove All
+        <input type="checkbox" id="wlAll" form="wlBulk"
+               aria-label="Select every row shown for removal">
+      </th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="sym" data-export="{{ r['symbol'] }}"><a href="{{ url_for('screener', symbol=r['symbol']) }}"
+                         style="text-decoration:none">{{ r['symbol'] }}</a>
+        {{- m.contract_badges(r) }}
+        {%- if r.get('greeks') and r.get('per_contract') %}
+        <span class="muted" style="display:block; font-size:10.5px;
+              margin-top:2px; letter-spacing:.02em"
+              title="Delta {{ '%.3f'|format(r['greeks']['delta']) }} — this
+                     contract moves that much per 1.00 of
+                     {{ r['opt']['root'] }}, so one contract behaves like
+                     {{ '%.0f'|format(r['per_contract']['delta_shares']) }}
+                     shares. Theta is per contract, per calendar day — you
+                     hold none of these, so there is no position figure to
+                     give. Computed from IV
+                     {{ '%.1f'|format(r['greeks']['iv'] * 100) }}% taken
+                     {{ r['greeks']['iv_at'][:10] }} and the live underlying
+                     price.">
+          &Delta;{{ '%.2f'|format(r['greeks']['delta']) }}
+          &middot; &Theta;{{ '%.2f'|format(r['per_contract']['theta_day']) }}/d
+          <span style="opacity:.7">per contract</span>
+        </span>
+        {%- endif %}
+        {%- if show_earn and r.get('earnings') and r['earnings']['near'] %}
+        <span class="src delayed" style="margin-left:5px"
+              title="{{ r['earnings']['label'] }} — reports {{ r['earnings']['date'] }}.
+                     The signal is computed on price history and knows nothing
+                     about the event.">ER {{ r['earnings']['days'] }}d</span>
+        {%- endif %}</td>
+      <td class="name">{{ r['name'] or '' }}</td>
+      <td class="cls"><a href="{{ url_for('index', wl=current_watchlist_id, cls=r['asset_class']) }}"
+                         style="text-decoration:none">{{ r['class_label'] }}</a></td>
+      <td class="muted" style="white-space:nowrap"
+          title="Added {{ r['added_at'] or 'before this was recorded' }}">
+        {{ (r['added_at'] or '')[:10] or '—' }}</td>
+      {% if r['error'] and r['price'] is none %}
+        <td colspan="{{ 9 + extra }}" class="muted" style="text-align:left">
+          <span class="orbcell"><span class="orb gray"></span>ERROR</span>
+          &nbsp;{{ r['error'] }}</td>
+        <td class="muted">{{ r['updated_at'] or '' }}</td>
+      {% elif r['price'] is not none and not r['signal'] %}
+        {# Real price, no signal — too little history for the WTA engine. #}
+        <td class="num">{{ '%.2f' % r['price'] }}</td>
+        <td class="num {{ 'pos' if (r['day_change_pct'] or 0) >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % r['day_change_pct'] if r['day_change_pct'] is not none else '—' }}
+          {{- m.stale_bar(r['bar_date'], session_date) }}</td>
+        <td>{{ m.source_badge(r['price_source'], r['quote_time']) }}</td>
+        {% if r.get('under') %}{{ m.under_signal(r, 6 + extra - 1) }}
+        {% else %}{{ m.no_signal(r['error'] or 'not enough price history',
+                                 6 + extra - 1) }}{% endif %}
+        {{ alertcell(r) }}
+        <td class="muted">{{ r['updated_at'] or '' }}</td>
+      {% elif r['signal'] %}
+        <td class="num">{{ '%.2f' % r['price'] }}</td>
+        <td class="num {{ 'pos' if (r['day_change_pct'] or 0) >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % r['day_change_pct'] if r['day_change_pct'] is not none else '—' }}
+          {{- m.stale_bar(r['bar_date'], session_date) }}</td>
+        <td>{{ m.source_badge(r['price_source'], r['quote_time']) }}</td>
+        <td><span class="orbcell">
+          <span class="orb {{ 'green' if r['st_trend'] == 'Up' else 'red' }}"></span>
+          {{ r['st_trend'] or '' }}</span></td>
+        <td><span class="orbcell">
+          <span class="orb {{ orbmap.get(r['signal'], 'gray') }}"></span>
+          {{ r['signal'].title() }}</span></td>
+        <td>{{ r['signal_since'] }}</td>
+        <td class="num">{{ '%.2f' % r['price_at_signal'] }}</td>
+        <td class="num {{ 'pos' if r['change_pct'] >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % r['change_pct'] }}</td>
+        <td class="num" title="How strongly RSI, MACD, SMAs, ADX and friends back this signal">
+          {{ '%.0f%%' % r['confidence'] if r['confidence'] is not none else '—' }}</td>
+        {% if show_tr %}
+        <td class="num">
+          {%- if r['tr_n'] %}
+          <span title="{{ r['tr_n'] }} closed {{ r['signal'] }} episodes ·
+                       avg {{ '%+.1f%%' % r['tr_avg_return'] }} over
+                       {{ '%.0f' % r['tr_avg_bars'] }} bars">
+            <b class="{{ 'pos' if r['tr_win_rate'] >= 50 else 'neg' }}">{{ '%.0f%%' % r['tr_win_rate'] }}</b>
+            <span class="muted">n={{ r['tr_n'] }}</span>
+          </span>
+          {%- else %}<span class="muted" title="No closed episodes of this
+            signal in the two years of bars we hold">—</span>{% endif %}
+        </td>
+        {% endif %}
+        {{ alertcell(r) }}
+        <td class="muted">{{ r['updated_at'] }}</td>
+      {% else %}
+        <td colspan="{{ 10 + extra }}" class="muted">pending first refresh…</td>
+      {% endif %}
+      <td style="white-space:nowrap">
+        <form method="post" action="{{ url_for('refresh_one_route', symbol=r['symbol']) }}" style="display:inline">
+          <button class="icon" title="Refresh {{ r['symbol'] }}">&#8635;</button>
+        </form>
+        <form method="post" action="{{ url_for('remove_symbol', symbol=r['symbol']) }}" style="display:inline"
+              onsubmit="return confirm('Remove {{ r['symbol'] }} from the watch list?')">
+          <input type="hidden" name="wl" value="{{ current_watchlist_id }}">
+          <button class="icon" title="Remove" style="color:#a91e14">&#10005;</button>
+        </form>
+        <input type="checkbox" class="wlbox" form="wlBulk" name="symbols"
+               value="{{ r['symbol'] }}" data-label="{{ r['symbol'] }}"
+               title="Select {{ r['symbol'] }} for bulk delete"
+               aria-label="Select {{ r['symbol'] }}">
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif selected != 'all' %}
+  <div class="empty">
+    No {{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}
+    symbols on the watch list yet — add one above, or
+    <a href="{{ url_for('index', wl=current_watchlist_id) }}">show all {{ total_rows }}</a>.
+  </div>
+{% else %}
+  <div class="empty">Watch list is empty — add a symbol above, or import a
+    pipe-delimited CSV. Any free-data symbol works: <b>AAPL</b>, <b>SPY</b>,
+    <b>ES=F</b>, <b>EURUSD=X</b>, <b>BTC-USD</b>, <b>^GSPC</b>, <b>^TNX</b>
+    or an option contract like <b>SPY260803C756</b>.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+bulkSelect({
+  all: 'wlAll', boxes: '.wlbox', button: 'wlDeleteBtn', count: 'wlCount',
+  noun: 'symbol',
+  confirmText: 'Removing a symbol also clears its cached signal if nothing ' +
+               'else references it. Your holdings are not affected.',
+});
+document.addEventListener('DOMContentLoaded', () => attachExport(document, 'watchlist'));
+</script>
+{% endblock %}

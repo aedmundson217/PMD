@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% set orbmap = {'STRONG BUY':'dgreen','BUY':'green','HOLD':'orange',
+                 'SELL':'red','STRONG SELL':'dred'} %}
+
+{% block title %}Portfolio — Premium Market Dashboard{% endblock %}
+
+{% block content %}
+<h2 class="page-title">Portfolio</h2>
+<p class="page-sub">
+  <b>{{ current_portfolio.name }}</b> ·
+  {%- if selected == 'all' -%}
+    {{ total_holdings }} holding{{ 's' if total_holdings != 1 }} across every asset
+    class we can price for free in this portfolio
+  {%- else -%}
+    {{ holdings|length }} of {{ total_holdings }} holding{{ 's' if total_holdings != 1 }},
+    filtered to {{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}
+  {%- endif %} · valued live, with the same WTA signals and alerts as the
+  watch list.</p>
+
+<div class="toolbar">
+  <form method="get" action="{{ url_for('portfolio') }}">
+    <label for="pfSelect" class="muted"><b>Portfolio</b></label>
+    <select id="pfSelect" name="pf" onchange="this.form.submit()">
+      {% for pf in portfolios %}
+      <option value="{{ pf.id }}"{{ ' selected' if pf.id == current_portfolio_id else '' }}>{{ pf.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <noscript><button type="submit" class="secondary">Open</button></noscript>
+  </form>
+  <form method="post" action="{{ url_for('portfolios_create') }}">
+    <input type="text" name="name" placeholder="New portfolio" maxlength="80" required>
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <button type="submit" class="secondary">&#10133; New</button>
+  </form>
+  <form method="post" action="{{ url_for('portfolios_rename', portfolio_id=current_portfolio_id) }}">
+    <input type="text" name="name" value="{{ current_portfolio.name }}" maxlength="80" required>
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <button type="submit" class="secondary">Rename</button>
+  </form>
+  <form method="post" action="{{ url_for('portfolios_delete', portfolio_id=current_portfolio_id) }}"
+        onsubmit="return confirm('Delete this portfolio and every holding on it?')">
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <button type="submit" class="danger"{{ ' disabled' if portfolios|length == 1 else '' }}>Delete</button>
+  </form>
+</div>
+
+<div class="pills">
+  <a class="pill {{ 'on' if selected == 'all' }}"
+     href="{{ url_for('portfolio', pf=current_portfolio_id) }}">All <b>{{ total_holdings }}</b></a>
+  {% for f in filters %}
+  <a class="pill {{ 'on' if selected == f.key }}{{ ' empty' if not f.count }}"
+     href="{{ url_for('portfolio', pf=current_portfolio_id, cls=f.key) }}"
+     title="{{ f.count }} holding{{ 's' if f.count != 1 }}{% if f.value %} worth ${{ '{:,.2f}'.format(f.value) }}{% endif %}">
+    {{ f.label }} <b>{{ f.count }}</b></a>
+  {% endfor %}
+</div>
+
+{% if delayed %}
+<div class="banner">&#9888; <b>{{ delayed }} of {{ holdings|length }}</b> holdings are
+  priced with <b>delayed Yahoo data</b> (up to ~15 min behind) — no real-time
+  source responded on the last refresh. Start TWS / IB Gateway (or configure
+  Schwab API credentials) to get real-time quotes.</div>
+{% endif %}
+<div class="sec-title">Current Holdings</div>
+
+<div class="summary">
+  <div class="chip"><div><small>TOTAL INVESTMENT</small>
+    <b>${{ '{:,.2f}'.format(total_cost) }}</b></div></div>
+  <div class="chip"><div><small>CURRENT VALUE</small>
+    <b>${{ '{:,.2f}'.format(total_value) }}</b></div></div>
+  <div class="chip"><div><small>GAIN / LOSS</small>
+    <b class="{{ 'pos' if total_gain >= 0 else 'neg' }}">
+      {{ '{:+,.2f}'.format(total_gain) }}</b></div></div>
+  <div class="chip"><div><small>GAIN / LOSS %</small>
+    <b class="{{ 'pos' if total_gain_pct >= 0 else 'neg' }}">
+      {{ '%+.2f%%' % total_gain_pct }}</b></div></div>
+</div>
+
+<div class="toolbar">
+  <form method="post" action="{{ url_for('portfolio_add') }}">
+    <input type="hidden" name="pf" value="{{ current_portfolio_id }}">
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <input type="text" name="symbol" class="sym-input" list="symbolOptions"
+           placeholder="{{ symbol_example or 'Symbol' }}" required
+           pattern="{{ symbol_pattern }}"
+           title="{% if selected == 'all' %}Any symbol Yahoo Finance knows — the asset class is detected automatically.{% else %}{{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}: {{ symbol_hint }}. Any other symbol works too — it will be filed under its own class.{% endif %}">
+    <datalist id="symbolOptions">
+      {% for s in suggestions %}
+      <option value="{{ s.symbol }}"{% if s.name %} label="{{ s.name }}"{% endif %}></option>
+      {% endfor %}
+    </datalist>
+    <input type="number" name="shares" placeholder="Shares" required
+           min="0.0001" step="any" style="width:90px">
+    <input type="number" name="purchase_price" placeholder="Buy price" required
+           min="0.0001" step="any" style="width:100px">
+    <input type="date" name="purchase_date" title="Purchase date (defaults to today)">
+    <button type="submit">&#10133; Add Holding</button>
+  </form>
+  <form method="post" action="{{ url_for('portfolio_import') }}"
+        enctype="multipart/form-data"
+        title="Comma, pipe, tab or semicolon delimited. With a header row the
+               column order doesn't matter; without one the order is
+               symbol, shares, buy price, buy date.">
+    <input type="hidden" name="pf" value="{{ current_portfolio_id }}">
+    <input type="file" name="file" accept=".csv,.txt,.tsv,text/csv,text/plain" required>
+    <button type="submit" class="secondary">&#8679; Import Holdings</button>
+  </form>
+  <div class="spacer"></div>
+  <form method="post" action="{{ url_for('refresh_all_route') }}">
+    <button type="submit" class="secondary">&#8635; Refresh All Signals</button>
+  </form>
+</div>
+
+<div class="muted" style="margin:-4px 0 12px">
+  {% if selected == 'all' %}
+    <b>{{ suggestions|length }}</b> symbols suggested in the Symbol box — start
+    typing to filter. Any symbol Yahoo Finance knows works; the asset class is
+    detected for you.
+  {% else %}
+    {% set label = filters|selectattr('key','equalto',selected)|map(attribute='label')|first %}
+    <b>{{ suggestions|length }}</b> {{ label|lower }} symbol{{ 's' if suggestions|length != 1 }}
+    suggested in the Symbol box{% if symbol_example %} — {{ label }} look like
+    <b>{{ symbol_example }}</b> ({{ symbol_hint }}){% endif %}. The list is a
+    shortcut, not a limit: any other symbol still works and is filed under its
+    own class.
+  {% endif %}
+</div>
+
+{% if holdings %}
+{# Outside the table, so the row boxes can reference it by id. #}
+<form method="post" action="{{ url_for('portfolio_remove_selected') }}" id="pfBulk">
+  <input type="hidden" name="pf" value="{{ current_portfolio_id }}">
+  <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+</form>
+{% set al_syms = holdings | map(attribute='symbol') | unique | list %}
+{% set al_on = holdings | selectattr('email_enabled') | map(attribute='symbol')
+                        | unique | list | length %}
+{% set al_off = al_syms | length - al_on %}
+<div class="bulkbar" style="margin-top:-2px">
+  <span class="muted"><b>Email alerts</b> &mdash;
+    <b class="pos">{{ al_on }} on</b> {% if al_off %}&middot; <b class="neg">{{ al_off }} off</b>{% endif %} of {{ al_syms | length }} symbol{{ '' if al_syms|length == 1 else 's' }} shown</span>
+  <form method="post" action="{{ url_for('toggle_all_email_alerts') }}"
+        style="margin:0">
+    <input type="hidden" name="scope" value="portfolio">
+    <input type="hidden" name="pf" value="{{ current_portfolio_id }}">
+    <input type="hidden" name="cls" value="{{ selected if selected != 'all' else '' }}">
+    <input type="hidden" name="on" value="{{ '0' if al_on else '1' }}">
+    <button class="btn" style="padding:4px 12px;font-size:11px">
+      {{ 'Turn all alerts OFF' if al_on else 'Turn all alerts ON' }}</button>
+  </form>
+  <span class="muted">&middot; applies to the {{ 'rows shown' if selected != 'all'
+    else 'whole list' }}. Which changes actually email is set on the
+    <a href="{{ url_for('alerts_page') }}">Alerts</a> tab.</span>
+</div>
+
+{% if expo and expo.counted %}
+<div class="summary" style="margin-top:-4px">
+  <div class="chip" title="Delta-adjusted: how much underlying stock this
+       book actually behaves like, across {{ expo.counted }} contract{{ ''
+       if expo.counted == 1 else 's' }}. Dollars at cost is what you paid;
+       this is the size of the bet.">
+    <div><small>OPTIONS DELTA EXPOSURE</small>
+      <b>{{ '{:+,.0f}'.format(expo.net) }}</b>
+      <small style="font-weight:400">equivalent stock</small></div></div>
+  <div class="chip" title="What the option book loses to time decay each
+       calendar day if nothing moves. Theta is why an exit signal that takes
+       weeks to arrive is not free to wait for.">
+    <div><small>OPTIONS DAILY DECAY</small>
+      <b>{{ '{:+,.0f}'.format(expo.theta_day) }}</b>
+      <small style="font-weight:400">per day</small></div></div>
+  {% if expo.uncovered %}
+  <div class="chip" title="Contracts with no implied volatility on file —
+       nobody has quoted them. Left out rather than guessed at: an invented
+       volatility produces a confident-looking delta.">
+    <div><small>NOT PRICED</small><b>{{ expo.uncovered }}</b>
+      <small style="font-weight:400">no IV</small></div></div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="bulkbar">
+  <button class="btn danger" id="pfDeleteBtn" form="pfBulk" disabled>
+    &#10005; Delete selected</button>
+  <span class="muted" id="pfCount">none selected</span>
+  <span class="muted">&middot; each row is one lot, so a symbol held at two
+    prices has two boxes.</span>
+  {% if n_expired %}
+  <form method="post" action="{{ url_for('remove_expired') }}"
+        style="margin:0; display:inline"
+        onsubmit="return confirm('Remove {{ n_expired }} expired contract(s)? Only contracts past their expiry date are removed.')">
+    <input type="hidden" name="scope" value="portfolio">
+    <input type="hidden" name="pf" value="{{ current_portfolio_id }}">
+    <button class="btn" title="Only contracts past expiry are removed. Nothing
+            else in the list is touched. Do this once you have recorded how
+            they closed — the row is the only record here that they existed.">
+      &#9888; Remove expired ({{ n_expired }})</button>
+  </form>
+  {% endif %}
+</div>
+<div class="tbl-wrap">
+<table>
+  <thead>
+    <tr>
+      <th>Symbol</th><th>Name</th><th>Class</th><th>Shares</th><th>Buy Price</th>
+      <th>Buy Date</th>
+      <th>Last</th>
+      <th title="Today's move. On an option row this is the contract's own
+                 move, with the underlying's shown beside it — a thin contract
+                 can print a huge percentage on one tick while the stock has
+                 barely moved.">Day %</th>
+      <th>Data</th><th>Value</th><th>Gain/Loss</th>
+      <th title="Gain or loss since you bought, not today's move.">Since Buy %</th>
+      <th>ST Trend</th><th>Signal</th><th>Alert</th>
+      <th style="text-align:right; white-space:nowrap"
+          title="Ticks every holding shown. Nothing is removed until you press
+                 Delete selected.">Remove All
+        <input type="checkbox" id="pfAll" form="pfBulk"
+               aria-label="Select every holding shown for removal">
+      </th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for h in holdings %}
+    <tr>
+      <td class="sym" data-export="{{ h['symbol'] }}"><a href="{{ url_for('screener', symbol=h['symbol']) }}"
+                         style="text-decoration:none">{{ h['symbol'] }}</a>
+        {{- m.contract_badges(h) }}
+        {%- if h.get('greeks') %}
+        <span class="muted" style="display:block; font-size:10.5px;
+              margin-top:2px; letter-spacing:.02em"
+              title="Delta {{ '%.3f'|format(h['greeks']['delta']) }} — the
+                     contract moves this much per 1.00 of {{ h['opt']['root'] }},
+                     so this position behaves like
+                     {{ '%.0f'|format(h['pos_greeks']['delta_shares']) }} shares.
+                     Theta {{ '%.2f'|format(h['pos_greeks']['theta_day']) }} a
+                     day for the whole position.
+                     Computed from IV {{ '%.1f'|format(h['greeks']['iv'] * 100) }}%
+                     taken {{ h['greeks']['iv_at'][:10] }} and the live
+                     underlying price.">
+          &Delta;{{ '%.2f'|format(h['greeks']['delta']) }}
+          &middot; &Theta;{{ '%.2f'|format(h['pos_greeks']['theta_day']) }}/d
+        </span>
+        {%- endif %}</td>
+      <td class="name">{{ h['name'] or '' }}</td>
+      <td class="cls"><a href="{{ url_for('portfolio', pf=current_portfolio_id, cls=h['asset_class']) }}"
+                         style="text-decoration:none">{{ h['class_label'] }}</a></td>
+      <td class="num" data-export="{{ '{:g}'.format(h['shares']) }}">{{ '{:g}'.format(h['shares']) }}
+        {%- if (h['multiplier'] or 1) > 1 %}
+        <span class="muted" style="font-size:10.5px"
+              title="Shares per contract. The Buy Price and Last columns are
+                     per share, as quoted; Value and Gain/Loss are the whole
+                     position.">&times;{{ '%g'|format(h['multiplier']) }}</span>
+        {%- endif %}</td>
+      <td class="num">{{ '%.2f' % h['purchase_price'] }}</td>
+      <td>{{ h['purchase_date'] or '' }}</td>
+      {% if h['error'] and h['price'] is none %}
+        <td colspan="8" class="muted" style="text-align:left">
+          <span class="orbcell"><span class="orb gray"></span>ERROR</span>
+          &nbsp;{{ h['error'] }}</td>
+      {% elif h['price'] is not none and not h['signal'] %}
+        {# Real price, no signal — too little history for the WTA engine. #}
+        <td class="num">{{ '%.2f' % h['price'] }}</td>
+        <td class="num {{ 'pos' if (h['day_change_pct'] or 0) >= 0 else 'neg' }}"
+            style="white-space:nowrap"
+            {%- if h['day_change_pct'] is not none %}
+            data-sort-value="{{ h['day_change_pct'] }}"{% endif %}>
+          {{ '%+.2f%%' % h['day_change_pct'] if h['day_change_pct'] is not none
+             else '—' }}
+          {{- m.stale_bar(h['bar_date'], session_date) }}
+          {%- if h.get('under') and h['under']['day_change_pct'] is not none %}
+          <span class="muted" style="display:block; font-size:10px"
+                title="The underlying's move today. A contract amplifies it,
+                       and on a thin contract the printed percentage can be a
+                       single tick rather than a move at all — this is the
+                       check.">{{ h['under']['symbol'] }}
+            {{ '%+.1f%%' % h['under']['day_change_pct'] }}</span>
+          {%- endif %}</td>
+        <td>{{ m.source_badge(h['price_source'], h['quote_time']) }}</td>
+        <td class="num">{{ '{:,.2f}'.format(h['value']) }}</td>
+        <td class="num {{ 'pos' if h['gain'] >= 0 else 'neg' }}">
+          {{ '{:+,.2f}'.format(h['gain']) }}</td>
+        <td class="num {{ 'pos' if h['gain_pct'] >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % h['gain_pct'] }}</td>
+        {% if h.get('under') %}{{ m.under_signal(h, 2) }}
+        {% else %}{{ m.no_signal(h['error'] or 'not enough price history', 2) }}
+        {% endif %}
+      {% elif h['price'] is not none %}
+        <td class="num">{{ '%.2f' % h['price'] }}</td>
+        <td class="num {{ 'pos' if (h['day_change_pct'] or 0) >= 0 else 'neg' }}"
+            style="white-space:nowrap"
+            {%- if h['day_change_pct'] is not none %}
+            data-sort-value="{{ h['day_change_pct'] }}"{% endif %}>
+          {{ '%+.2f%%' % h['day_change_pct'] if h['day_change_pct'] is not none
+             else '—' }}
+          {{- m.stale_bar(h['bar_date'], session_date) }}
+          {%- if h.get('under') and h['under']['day_change_pct'] is not none %}
+          <span class="muted" style="display:block; font-size:10px"
+                title="The underlying's move today. A contract amplifies it,
+                       and on a thin contract the printed percentage can be a
+                       single tick rather than a move at all — this is the
+                       check.">{{ h['under']['symbol'] }}
+            {{ '%+.1f%%' % h['under']['day_change_pct'] }}</span>
+          {%- endif %}</td>
+        <td>{{ m.source_badge(h['price_source'], h['quote_time']) }}</td>
+        <td class="num">{{ '{:,.2f}'.format(h['value']) }}</td>
+        <td class="num {{ 'pos' if h['gain'] >= 0 else 'neg' }}">
+          {{ '{:+,.2f}'.format(h['gain']) }}</td>
+        <td class="num {{ 'pos' if h['gain_pct'] >= 0 else 'neg' }}">
+          {{ '%+.2f%%' % h['gain_pct'] }}</td>
+        <td><span class="orbcell">
+          <span class="orb {{ 'green' if h['st_trend'] == 'Up' else 'red' }}"></span>
+          {{ h['st_trend'] or '' }}</span></td>
+        <td><span class="orbcell">
+          <span class="orb {{ orbmap.get(h['signal'], 'gray') }}"></span>
+          {{ (h['signal'] or '').title() }}</span></td>
+      {% else %}
+        <td colspan="7" class="muted">pending first refresh…</td>
+      {% endif %}
+      <td>
+        <form method="post" action="{{ url_for('toggle_email_alerts', symbol=h['symbol']) }}" style="margin:0">
+          {% if h['email_enabled'] %}
+            <button class="src rt" style="cursor:pointer" title="Email alerts ON for {{ h['symbol'] }} — click to turn off">&#128276; ON</button>
+          {% else %}
+            <button class="src delayed" style="cursor:pointer" title="Email alerts OFF for {{ h['symbol'] }} — click to turn on">&#128277; OFF</button>
+          {% endif %}
+        </form>
+      </td>
+      <td style="white-space:nowrap">
+        <form method="post" action="{{ url_for('refresh_one_route', symbol=h['symbol']) }}" style="display:inline">
+          <button class="icon" title="Refresh {{ h['symbol'] }}">&#8635;</button>
+        </form>
+        <form method="post" action="{{ url_for('portfolio_remove', holding_id=h['id']) }}" style="display:inline"
+              onsubmit="return confirm('Remove this {{ h['symbol'] }} holding?')">
+          <input type="hidden" name="pf" value="{{ current_portfolio_id }}">
+          <button class="icon" title="Remove holding" style="color:#a91e14">&#10005;</button>
+        </form>
+        <input type="checkbox" class="pfbox" form="pfBulk" name="ids"
+               value="{{ h['id'] }}"
+               data-label="{{ h['symbol'] }} ({{ h['shares'] }})"
+               title="Select this {{ h['symbol'] }} lot for bulk delete"
+               aria-label="Select {{ h['symbol'] }} holding">
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif selected != 'all' %}
+  <div class="empty">
+    No {{ filters|selectattr('key','equalto',selected)|map(attribute='label')|first }}
+    holdings yet — add one above, or
+    <a href="{{ url_for('portfolio', pf=current_portfolio_id) }}">show all {{ total_holdings }} holdings</a>.
+  </div>
+{% else %}
+  <div class="empty">No holdings yet — add one above (symbol, shares, purchase
+    price). Stocks, funds, futures, forex, crypto, indices, bonds and option
+    contracts all work; the class is detected from the symbol. Holdings get the
+    same WTA signals and email alerts as the watch list.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+bulkSelect({
+  all: 'pfAll', boxes: '.pfbox', button: 'pfDeleteBtn', count: 'pfCount',
+  noun: 'holding',
+  confirmText: 'This deletes the holding rows themselves. A symbol you also ' +
+               'watch stays on the watch list.',
+});
+document.addEventListener('DOMContentLoaded', () => attachExport(document, 'portfolio'));
+</script>
+{% endblock %}

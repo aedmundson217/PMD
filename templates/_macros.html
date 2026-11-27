@@ -1,0 +1,120 @@
+{#
+  Shared row fragments.
+
+  source_badge — names the actual quote source rather than assuming. The
+  sources are "IBKR real-time", "Schwab real-time", "Coinbase real-time" and
+  "Yahoo delayed", so the first word is the venue; anything containing
+  "delayed" is labelled as such and never dressed up as live.
+#}
+{% macro source_badge(src, quote_time=None) -%}
+  {%- set s = src or 'Yahoo delayed' -%}
+  {%- if 'delayed' in s|lower -%}
+    <span class="src delayed"
+          title="{{ s }} — quote may be up to ~15 min old">DELAYED</span>
+  {%- else -%}
+    <span class="src rt"
+          title="{{ s }}{{ ' @ ' + quote_time if quote_time }}">{{ s.split(' ')[0]|upper }} RT</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{#
+  no_signal — a row with real prices but too little history for the WTA engine
+  (option contracts, freshly listed tickers). The price is genuine, so it is
+  shown; the signal columns say plainly that there isn't one.
+#}
+{# The underlying's signal, shown as the underlying's — never as the
+   contract's. A call is direction plus time decay plus a strike, so
+   relabelling a stock signal as an option signal would invent a judgement
+   nobody made. #}
+{# A "Day %" is only today's move if the row's last bar IS today's session.
+   Yahoo often publishes the daily bar late, and a thin option may not have
+   traded for days — in both cases the number is real but is not a day's
+   change, and saying nothing made it indistinguishable from one. #}
+{# `session` is passed in rather than read from the context: a macro reached
+   through {% import %} never sees the render context, only environment
+   globals, so a context-processor value silently evaluates as undefined here.
+   Older than the session only — crypto trades around the clock and its bar is
+   routinely *ahead* of the equity session, which is not staleness. #}
+{% macro stale_bar(bar_date, session) -%}
+  {%- if bar_date and session and bar_date < session %}
+  <span class="muted" style="display:block; font-size:9.5px; letter-spacing:.02em"
+        title="This row's most recent bar is {{ bar_date }}, not the current
+               session ({{ session }}). The change shown is between that
+               bar and the one before it, so it is not today's move. A daily
+               bar Yahoo has not published yet, or a contract that has not
+               traded since.">as of {{ bar_date[5:] }}</span>
+  {%- endif %}
+{%- endmacro %}
+
+{% macro under_signal(row, span) -%}
+  {%- set u = row.get('under') if row.get is defined else None -%}
+  {%- set orb = {'STRONG BUY':'dgreen','BUY':'green','HOLD':'orange','SELL':'red','STRONG SELL':'dred'} -%}
+  {%- if u and u['signal'] %}
+  <td colspan="{{ span }}" style="text-align:left">
+    <span class="muted" style="font-size:11px;letter-spacing:.02em"
+          title="The contract itself has no signal: an option's price series
+                 is too short and thin for the engine to trend. This is the
+                 underlying's signal — what actually moves the contract.">
+      {{ u['symbol'] }} &#9656;</span>
+    <span class="orbcell" style="margin-left:3px">
+      <span class="orb {{ orb.get(u['signal'], 'gray') }}"></span>
+      {{ u['signal'].title() }}</span>
+    {%- if u['signal_since'] %}
+    <span class="muted" style="font-size:11px">since {{ u['signal_since'] }}</span>
+    {%- endif %}
+  </td>
+  {%- else %}
+  <td colspan="{{ span }}" class="muted" style="text-align:left">
+    <span class="src delayed">NO SIGNAL</span>
+    &nbsp;underlying not yet priced</td>
+  {%- endif %}
+{%- endmacro %}
+
+{# Days left and how far the underlying is from the strike. Both arithmetic:
+   no inference, so nothing here can be wrong the way a signal can. #}
+{% macro contract_badges(row) -%}
+  {%- set e = row.get('opt') if row.get is defined else None -%}
+  {%- set e = e or expiry_of(row['symbol']) -%}
+  {{ expiry_badge_of(e) }}
+  {%- if e and not e['expired'] and e['moneyness'] %}
+  <span class="src {{ 'delayed' if e['moneyness'] != 'OTM' else 'rt' }}"
+        style="margin-left:4px{% if e['moneyness'] == 'OTM' %};
+               color:var(--red-dark);border-color:var(--red-dark){% endif %}"
+        title="{{ e['root'] }} at {{ '%.2f'|format(e['underlying_price']) }}
+               against a {{ e['strike'] }} strike.
+               {{ 'Through the strike' if e['moneyness'] == 'ITM'
+                  else 'Sitting on the strike' if e['moneyness'] == 'ATM'
+                  else 'Still to travel to reach the strike' }} —
+               arithmetic, not a forecast.">
+    {{ e['moneyness'] }}
+    {%- if e['pct_from_strike'] is not none %}
+    {{ '%+.1f%%'|format(e['pct_from_strike']) }}{% endif %}</span>
+  {%- endif %}
+{%- endmacro %}
+
+{% macro expiry_badge(symbol) -%}
+  {{ expiry_badge_of(expiry_of(symbol)) }}
+{%- endmacro %}
+
+{% macro expiry_badge_of(e) -%}
+  {%- if e and e['expired'] %}
+  <span class="src" style="margin-left:5px;background:var(--red-bg,#fdecea);
+        color:var(--red-dark);border-color:var(--red-dark)"
+        title="Expired {{ e['expiry'] }}. No longer priced or signalled — a
+               dead contract cannot flip. Remove it once you have recorded
+               how it closed.">EXPIRED</span>
+  {%- elif e and e['dte'] is not none and e['dte'] <= 21 %}
+  <span class="src {{ 'delayed' if e['dte'] > 5 else 'rt' }}"
+        style="margin-left:5px{% if e['dte'] <= 2 %};color:var(--red-dark);
+               border-color:var(--red-dark){% endif %}"
+        title="Expires {{ e['expiry'] }} — {{ e['strike'] }} {{ e['right'] }} on
+               {{ e['root'] }}. Calendar days, as expiry is quoted.">
+    {{ e['dte'] }}d</span>
+  {%- endif %}
+{%- endmacro %}
+
+{% macro no_signal(note, span) -%}
+  <td colspan="{{ span }}" class="muted" style="text-align:left">
+    <span class="src delayed">NO SIGNAL</span>
+    &nbsp;{{ note }}</td>
+{%- endmacro %}
